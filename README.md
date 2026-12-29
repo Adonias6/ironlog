@@ -51,3 +51,7 @@ Test with `npm test` (Node 20+; no install required). For browser regression tes
 Record bedtime and wake time, waking date, perceived quality (1–5), and optional notes in the Sleep tab. Time in bed is calculated from clock times, with midnight rollover. The seven-day view excludes unlogged dates. Sleep entries are stored separately from workouts, one per waking date, and sync to the same authorized Google account.
 
 Before deploying this version, publish the updated Firestore template with the owner email substituted privately. Existing workout data and Excel exports stay compatible.
+
+## Progression dashboard (v1.4)
+
+Every logged exercise has an individual trend card for the selected date range and metric. Selecting a card opens that exercise's detailed chart. Sleep summary uses the last seven waking dates, excludes missing nights, and only assigns a recovery label after at least three logs. The 7-hour time-in-bed target is based on the [CDC adult sleep-duration guidance](https://www.cdc.gov/sleep/about/index.html), but time in bed is not measured sleep; subjective quality thresholds are application heuristics. The sleep-versus-training scatterplot matches the waking date to the exercise's daily metric, never fills missing days with zero, and does not infer causation.

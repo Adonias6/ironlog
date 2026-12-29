@@ -34,6 +34,8 @@ import { CloudSync } from "./cloud.js?v=1.3.0";
 import { createSyncModel } from "./sync-model.js?v=1.3.0";
 import { SLEEP_STORAGE_KEY, normalizeSleepRows, validateSleep, serializeSleep, deserializeSleep, upsertSleep, deleteSleep } from "./sleep-model.js";
 import { mountSleepTracker } from "./sleep-ui.js";
+import { exerciseProgress, recoveryOverview, matchSleepToTraining } from "./dashboard-model.js";
+import { formatSleepDuration } from "./sleep-model.js";
 const $ = (id) => document.getElementById(id);
 const fmt = (n) =>
   new Intl.NumberFormat("en-DK", { maximumFractionDigits: 2 }).format(n);
@@ -70,20 +72,26 @@ function notify(message, error = false) {
   $("notice").className = error ? "error" : "";
   $("notice").textContent = message;
 }
-let cloud = null, sleepCloud = null;
+let cloud = null, sleepCloud = null, sleepRows = [];
 const sleepModel = createSyncModel({normalizeRows:normalizeSleepRows,validate:validateSleep,keyPrefix:"ironlog.sleep.cloud.v1"});
 const readSleep = () => deserializeSleep(localStorage.getItem(SLEEP_STORAGE_KEY));
 function currentSleep() { return sleepCloud?.active ? sleepCloud.currentRows() : readSleep(); }
 function commitSleep(next) {
   if (sleepCloud?.commit(next)) return;
   localStorage.setItem(SLEEP_STORAGE_KEY,serializeSleep(next));
-  sleepTracker.setRows(next);
+  updateSleepRows(next);
 }
 const sleepTracker = mountSleepTracker($("sleep-content"), {
   onSave: row => commitSleep(upsertSleep(currentSleep(),row)),
   onDelete: id => commitSleep(deleteSleep(currentSleep(),id)),
 });
-try { sleepTracker.setRows(readSleep()); } catch(e) { setTimeout(()=>notify("Sleep history could not be opened; existing data kept.",true),0); }
+function updateSleepRows(next) {
+  sleepRows = next;
+  sleepTracker.setRows(next);
+  renderRecovery();
+  renderSleepTraining(filterPeriod(rows,$("period").value),$("chart-metric").value);
+}
+try { sleepRows = readSleep(); sleepTracker.setRows(sleepRows); } catch(e) { setTimeout(()=>notify("Sleep history could not be opened; existing data kept.",true),0); }
 let lastSleepAccount = null;
 function currentRows() {
   return cloud?.active ? cloud.currentRows() : readStore(localStorage);
@@ -102,7 +110,7 @@ const pages = {
   dashboard: [
     "TRAINING / OVERVIEW",
     "Your training, in focus.",
-    "Track the work. See the progress.",
+    "See each lift get stronger over time.",
   ],
   log: ["TRAINING / LOG", "Log your workout.", "Every set counts."],
   history: [
@@ -310,10 +318,97 @@ function chart(id, data, type) {
   }
   holder.replaceChildren(svg);
 }
+const metricLabel = metric => metric === "max" ? "Max weight" : metric === "volume" ? "Volume" : "Est. 1RM";
+function sparkline(series) {
+  const w=148,h=48, pad=5, svg=svgEl("svg",{viewBox:`0 0 ${w} ${h}`,class:"lift-spark","aria-hidden":"true"});
+  const min=Math.min(...series.map(d=>d.value)),max=Math.max(...series.map(d=>d.value));
+  const span=max-min;
+  const time=series.map(d=>Date.parse(d.date+"T12:00:00")), elapsed=time.at(-1)-time[0];
+  const points=series.map((d,i)=>[series.length===1 ? w/2 : pad+(w-pad*2)*(time[i]-time[0])/(elapsed||1),span ? h-pad-((d.value-min)/span)*(h-pad*2) : h/2]);
+  svg.append(svgEl("line",{x1:0,x2:w,y1:h-2,y2:h-2,class:"spark-base"}));
+  if (points.length>1) svg.append(svgEl("polyline",{points:points.map(p=>p.join(",")).join(" "),class:"spark-line"}));
+  const last=points.at(-1);svg.append(svgEl("circle",{cx:last[0],cy:last[1],r:3,class:"spark-dot"}));
+  return svg;
+}
+function renderLiftCards(selected,metric) {
+  const container=$("exercise-progress");
+  const groups=exerciseProgress(selected,metric);
+  if (!groups.length) {
+    container.replaceChildren(empty("No lifts in this period","Log a workout or choose a wider period to see individual exercise trends."));
+    return;
+  }
+  const picked=exerciseKey($("chart-exercise").value || "");
+  container.replaceChildren(...groups.map(group=>{
+    const button=make("button","lift-preview");button.type="button";
+    button.setAttribute("aria-label",`View ${group.name} progression`);
+    button.setAttribute("aria-pressed",String(picked===exerciseKey(group.name)));
+    const top=make("div","lift-preview-top");top.append(make("strong","lift-preview-name",group.name),make("span","lift-preview-arrow","↗"));
+    const delta=group.delta;
+    const change=make("span","lift-preview-delta",delta===null?"One training day":`${delta>0?"+":delta<0?"−":""}${fmt(Math.abs(delta))} kg in period`);
+    change.dataset.direction=delta>0?"up":delta<0?"down":"flat";
+    const set=group.latest.best;
+    button.append(top,make("span","lift-preview-value",`${fmt(group.latest.value)} kg`),change,sparkline(group.series),make("span","lift-preview-meta",`Top set: ${fmt(set.weight_kg)} kg × ${set.reps} · ${group.latest.date.slice(8)}/${group.latest.date.slice(5,7)}`),make("span","lift-preview-meta",`Peak ${metricLabel(metric)}: ${fmt(group.peak)} kg`));
+    button.onclick=()=>{
+      const option=[...$("chart-exercise").options].find(o=>exerciseKey(o.value)===exerciseKey(group.name));
+      if(option) $("chart-exercise").value=option.value;
+      renderDashboard();
+      $("lift-detail").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
+    };
+    return button;
+  }));
+}
+function renderRecovery() {
+  const r=recoveryOverview(sleepRows);
+  $("recovery-label").textContent=r.label;
+  $("recovery-label").closest(".recovery-summary").dataset.kind=r.kind;
+  $("recovery-detail").textContent=r.loggedCount ? `${formatSleepDuration(r.averageMinutes)} avg time in bed · ${fmt(r.averageQuality)}/5 quality · ${r.loggedCount}/7 nights` : "Log sleep to get your weekly summary.";
+}
+function renderSleepTraining(selected,metric) {
+  const exercise=$("chart-exercise").value;
+  const pairs=matchSleepToTraining(liftSeries(selected,exercise,metric),sleepRows);
+  $("matched-count").textContent=`${pairs.length} matched day${pairs.length===1?"":"s"}`;
+  $("sleep-training-caption").textContent=exercise ? `${exercise} · ${metricLabel(metric)} versus the time in bed ending on that training date. Quality: green 4–5, amber 3, red 1–2.` : "Compare the sleep ending on a training date with performance that day.";
+  const holder=$("sleep-training-chart");
+  $("paired-details").hidden=!pairs.length;
+  $("matched-days").replaceChildren(...pairs.slice().reverse().map(d=>{
+    const el=make("div","matched-row");
+    el.append(make("span","",d.date),make("strong","",`${fmt(d.value)} kg`),make("span","",`${formatSleepDuration(d.minutes)} · ${d.quality}/5`));
+    return el;
+  }));
+  if (!pairs.length) {
+    holder.replaceChildren(empty("No matched sleep and lifting days","Log both sleep and this exercise on the same waking date."));
+    return;
+  }
+  const W=480,H=224,L=54,R=17,T=20,B=44,pw=W-L-R,ph=H-T-B;
+  const maxMinutes=Math.max(480,...pairs.map(d=>d.minutes)),minMinutes=Math.min(360,...pairs.map(d=>d.minutes));
+  const xMin=Math.max(0,Math.floor(minMinutes/60)*60-60),xMax=Math.ceil(maxMinutes/60)*60+60;
+  const yValues=pairs.map(d=>d.value),yMin=Math.min(...yValues),yMax=Math.max(...yValues),padding=Math.max(1,(yMax-yMin)*.12,yMax*.05),low=Math.max(0,yMin-padding),high=yMax+padding;
+  const sx=m=>L+(m-xMin)/(xMax-xMin)*pw,sy=v=>T+ph-(v-low)/(high-low)*ph;
+  const svg=svgEl("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":`Sleep time in bed versus ${metricLabel(metric)} for ${exercise}, ${pairs.length} matched days`});
+  for(let i=0;i<5;i++){
+    const y=T+ph*i/4,value=high-(high-low)*i/4;
+    svg.append(svgEl("line",{x1:L,x2:W-R,y1:y,y2:y,class:"grid"}),svgEl("text",{x:L-6,y:y+4,"text-anchor":"end"},compact(value)));
+  }
+  for(let i=0;i<5;i++){
+    const m=xMin+(xMax-xMin)*i/4,x=sx(m);
+    svg.append(svgEl("text",{x,y:H-25,"text-anchor":"middle"},`${fmt(m/60)}h`));
+  }
+  svg.append(svgEl("text",{x:W/2,y:H-5,"text-anchor":"middle"},"Time in bed"),svgEl("text",{x:4,y:12},"kg"));
+  for(const d of pairs){
+    const fill=d.quality>=4?"#8eea9b":d.quality===3?"#d0b77d":"#ee9d95";
+    const point=svgEl("circle",{cx:sx(d.minutes),cy:sy(d.value),r:6,fill,class:"paired-point"});
+    point.append(svgEl("title",{},`${d.date} · ${formatSleepDuration(d.minutes)} · quality ${d.quality}/5 · ${fmt(d.value)} kg`));
+    svg.append(point);
+  }
+  holder.replaceChildren(svg);
+}
 function renderDashboard() {
   const selected = filterPeriod(rows, $("period").value);
   renderStats(selected);
   const metric = $("chart-metric").value;
+  renderLiftCards(selected,metric);
+  renderRecovery();
+  renderSleepTraining(selected,metric);
   chart(
     "strength-chart",
     liftSeries(selected, $("chart-exercise").value, metric),
@@ -863,7 +958,7 @@ window.addEventListener("storage", (event) => {
   cloud?.refreshFromStorage(event);
   sleepCloud?.refreshFromStorage(event);
   if (!sleepCloud?.active && event.key === SLEEP_STORAGE_KEY) {
-    try {sleepTracker.setRows(readSleep());} catch(e){notify(e.message,true);}
+    try {updateSleepRows(readSleep());} catch(e){notify(e.message,true);}
   }
   if (!cloud?.active && event.key === "ironlog.v1") {
     try {
@@ -900,7 +995,7 @@ cloud = new CloudSync({
 sleepCloud = new CloudSync({
   storage: localStorage, model: sleepModel, collectionName: "sleep",
   guestRows: () => { try {return readSleep();} catch {return [];} },
-  onRows: (next) => sleepTracker.setRows(next),
+  onRows: (next) => updateSleepRows(next),
   onStatus: (state) => {
     const account = sleepCloud?.user?.uid || null;
     if(lastSleepAccount !== account) {sleepTracker.reset(); lastSleepAccount=account;}

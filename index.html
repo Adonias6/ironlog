@@ -8,8 +8,8 @@
     />
     <meta name="theme-color" content="#101010" />
     <title>IRONLOG | Training dashboard</title>
-    <link rel="stylesheet" href="./src/style.css?v=1.3.0" />
-    <link rel="stylesheet" href="./src/sleep.css?v=1.3.0" />
+    <link rel="stylesheet" href="./src/style.css?v=1.4.0" />
+    <link rel="stylesheet" href="./src/sleep.css?v=1.4.0" />
   </head>
   <body>
     <div class="shell">
@@ -81,54 +81,56 @@
               ></span
             ><span aria-hidden="true">→</span></a
           >
-          <div class="section-heading">
-            <h2>Training overview</h2>
-            <label class="inline-label"
-              >Period
-              <select id="period">
+          <a class="recovery-summary" href="#sleep" aria-label="View sleep tracker">
+            <span class="recovery-icon" aria-hidden="true">☾</span>
+            <span class="recovery-copy"><small>RECENT SLEEP · LAST 7 DAYS</small><strong id="recovery-label">No recent sleep logs</strong><span id="recovery-detail">Log sleep to get your weekly summary.</span></span>
+            <span class="recovery-link">Sleep <span aria-hidden="true">→</span></span>
+          </a>
+          <div class="section-heading progression-heading">
+            <div>
+              <div class="eyebrow">YOUR LIFTS</div>
+              <h2>Exercise progression</h2>
+            </div>
+            <div class="progress-filters">
+              <label>Period<select id="period">
                 <option value="30">Last 30 days</option>
                 <option value="7">Last 7 days</option>
                 <option value="90">Last 90 days</option>
                 <option value="all">All time</option>
-              </select></label
-            >
+              </select></label>
+              <label>Metric<select id="chart-metric">
+                <option value="e1rm">Estimated 1RM</option>
+                <option value="max">Max weight</option>
+                <option value="volume">Volume</option>
+              </select></label>
+            </div>
           </div>
+          <div id="exercise-progress" class="exercise-progress-grid"></div>
+          <article class="card progress-card focused-lift" id="lift-detail">
+            <div class="section-heading">
+              <div><div class="eyebrow">DEEP DIVE</div><h2>Strength progression</h2></div>
+              <label class="inline-label">Exercise<select id="chart-exercise"></select></label>
+            </div>
+            <div id="strength-chart" class="chart"></div>
+            <p class="footnote" id="chart-caption">Estimated 1RM uses the Epley formula.</p>
+          </article>
+          <article class="card" id="sleep-training">
+            <div class="section-heading">
+              <div><div class="eyebrow">RECOVERY / PERFORMANCE</div><h2>Sleep vs. training</h2></div>
+              <span class="badge" id="matched-count">0 matched days</span>
+            </div>
+            <p class="muted" id="sleep-training-caption">Compare the sleep ending on a training date with performance that day.</p>
+            <div id="sleep-training-chart" class="chart"></div>
+            <details id="paired-details" hidden><summary>View matched days</summary><div id="matched-days"></div></details>
+            <p class="footnote">Logged time in bed is an estimate, and many factors affect lifting performance. This comparison does not establish cause and effect.</p>
+          </article>
+          <div class="section-heading overview-heading"><h2>Training overview</h2></div>
           <div class="stats" id="stats"></div>
-          <div class="dashboard-grid">
-            <article class="card progress-card">
-              <div class="section-heading">
-                <div>
-                  <div class="eyebrow">PERFORMANCE</div>
-                  <h2>Strength progression</h2>
-                </div>
-                <span class="badge">kg</span>
-              </div>
-              <div class="chart-controls">
-                <label>Exercise<select id="chart-exercise"></select></label
-                ><label
-                  >Metric<select id="chart-metric">
-                    <option value="e1rm">Estimated 1RM</option>
-                    <option value="max">Max weight</option>
-                    <option value="volume">Volume</option>
-                  </select></label
-                >
-              </div>
-              <div id="strength-chart" class="chart"></div>
-              <p class="footnote" id="chart-caption">
-                Estimated 1RM uses the Epley formula.
-              </p>
-            </article>
-            <article class="card">
-              <div class="section-heading">
-                <div>
-                  <div class="eyebrow">CONSISTENCY</div>
-                  <h2>Weekly volume</h2>
-                </div>
-              </div>
-              <div id="volume-chart" class="chart"></div>
-              <p class="footnote">Total kg × reps per week.</p>
-            </article>
-          </div>
+          <article class="card">
+            <div class="section-heading"><div><div class="eyebrow">CONSISTENCY</div><h2>Weekly volume</h2></div></div>
+            <div id="volume-chart" class="chart"></div>
+            <p class="footnote">Total kg × reps per week.</p>
+          </article>
           <article class="card">
             <div class="section-heading">
               <div>
@@ -277,6 +279,6 @@
         <footer>IRONLOG <span>•</span> BUILT FOR THE WORK</footer>
       </main>
     </div>
-    <script type="module" src="./src/app.js?v=1.3.0"></script>
+    <script type="module" src="./src/app.js?v=1.4.0"></script>
   </body>
 </html>

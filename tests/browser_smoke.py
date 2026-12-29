@@ -61,6 +61,16 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         assert page.locator('.sleep-record').count()==1
         assert page.locator('.sleep-avg').inner_text()=='7h 45m'
         assert page.locator('.sleep-record img').count()==0
+        nav(page,'dashboard');check_width(page,'progression dashboard '+str(w))
+        assert page.locator('.lift-preview').count()==2
+        page.get_by_role('button',name='View Incline Bench Press progression').click()
+        assert page.locator('#chart-exercise').input_value()=='Incline Bench Press'
+        assert 'Building a picture' in page.locator('#recovery-label').inner_text()
+        assert '1 matched day' in page.locator('#matched-count').inner_text()
+        assert page.locator('#sleep-training-chart svg circle').count()==1
+        page.locator('#chart-metric').select_option('max')
+        assert '70 kg' in page.get_by_role('button',name='View Incline Bench Press progression').inner_text()
+        nav(page,'sleep')
         check_width(page,'sleep record '+str(w))
         page.reload();assert page.locator('.sleep-record').count()==1
         page.get_by_role('button',name=f'Edit sleep {date_value}').click()
@@ -70,7 +80,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         page.get_by_role('button',name=f'Delete sleep {date_value}').click()
         assert page.locator('.sleep-record').count()==0
         assert page.locator('.sleep-avg').inner_text()=='—'
-        print(f'PASS {w}×{h}: grouped input, decimal comma, no overflow, draft recovery, save/reload, edit, XLSX round trip',flush=True)
+        print(f'PASS {w}×{h}: grouped input, lift cards, sleep comparison, no overflow, save/reload, edit, XLSX',flush=True)
         browser.close()
     browser=launch()
     desktop=browser.new_context(viewport={'width':1280,'height':900});desktop.add_init_script('window.__IRONLOG_TEST_LOCAL_ONLY__=true');page=desktop.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.goto(url);
