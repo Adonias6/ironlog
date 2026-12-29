@@ -1282,3 +1282,56 @@ h3 {
     overflow-wrap: anywhere;
   }
 }
+
+/* Progression-first dashboard */
+.progression-heading { align-items:flex-end; margin-bottom:16px; }
+.progress-filters {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px;}
+.progress-filters label { min-width:0; font-size:12px; }
+.progress-filters select { width:100%; min-width:0; margin-top:5px;}
+.exercise-progress-grid {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-bottom:16px;}
+.exercise-progress-grid > .empty {grid-column:1/-1;}
+.lift-preview {display:flex; flex-direction:column; gap:9px; min-width:0; border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:var(--radius); padding:15px; text-align:left; font:inherit; cursor:pointer;}
+.lift-preview:hover,.lift-preview[aria-pressed="true"] {border-color:#777;}
+.lift-preview-top {display:flex; align-items:flex-start; justify-content:space-between; gap:6px; min-width:0;}
+.lift-preview-name {font-size:15px; font-weight:700; overflow-wrap:anywhere;}
+.lift-preview-arrow {color:var(--muted);}
+.lift-preview-value {font-size:25px; letter-spacing:-.7px; font-weight:750;}
+.lift-preview-delta {font-size:12px; color:var(--muted); line-height:1.35;}
+.lift-preview-delta[data-direction="up"] {color:var(--cyan);}
+.lift-preview-delta[data-direction="down"] {color:#efb0a7;}
+.lift-preview-meta {font-size:11px; color:var(--muted); line-height:1.4; overflow-wrap:anywhere;}
+.lift-spark {width:100%; height:53px; overflow:visible; color:var(--cyan);}
+.lift-spark .spark-line {fill:none; stroke:currentColor; stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; vector-effect:non-scaling-stroke;}
+.lift-spark .spark-dot {fill:currentColor;}
+.lift-spark .spark-base {stroke:var(--line);stroke-width:1;}
+.recovery-summary {display:flex; align-items:center; gap:14px; padding:15px; border:1px solid var(--line); border-radius:var(--radius); background:var(--panel); color:var(--text); text-decoration:none; margin-bottom:18px;}
+.recovery-summary:hover {border-color:#777;}
+.recovery-icon {font-size:23px; width:45px; height:45px; flex:none; display:grid;place-items:center; background:#242424; border-radius:50%; color:var(--muted);}
+.recovery-summary[data-kind="good"] .recovery-icon,.recovery-summary[data-kind="good"] strong {color:var(--cyan);}
+.recovery-summary[data-kind="mixed"] strong,.recovery-summary[data-kind="low"] strong {color:#efc881;}
+.recovery-copy {display:grid; gap:4px; min-width:0; flex:1;}
+.recovery-copy small,.recovery-copy > span {color:var(--muted); font-size:11px; line-height:1.4;}
+.recovery-copy strong {font-size:16px;}
+.recovery-link {white-space:nowrap; color:var(--muted); font-size:12px; flex:none;}
+.focused-lift {scroll-margin-top:18px;}
+.focused-lift .inline-label {max-width:100%; min-width:0;}
+.focused-lift select {max-width:100%;}
+#sleep-training-chart {min-height:180px;}
+#sleep-training-chart .paired-point {stroke:#1c1c1c;stroke-width:1.5;}
+#sleep-training-caption {font-size:13px; overflow-wrap:anywhere;}
+#paired-details {color:var(--muted);font-size:13px; margin:0 0 12px;}
+#paired-details summary {cursor:pointer; padding:8px 0;}
+.matched-row {display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; padding:8px 0; border-bottom:1px solid var(--line); font-size:12px; overflow-wrap:anywhere;}
+.matched-row strong {color:var(--text);}
+.overview-heading {margin-top:22px;}
+@media(max-width:1050px) {.exercise-progress-grid {grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:700px) {
+  .progress-filters {width:100%;} .progression-heading {align-items:stretch;}
+  .exercise-progress-grid {gap:8px;} .lift-preview {padding:12px;gap:7px;}
+  .lift-preview-value {font-size:22px;} .lift-preview-name{font-size:13px;}
+  .lift-preview-delta,.lift-preview-meta {font-size:10px;}
+  .recovery-summary {padding:12px;gap:10px;}
+  .recovery-copy small {font-size:10px;}
+}
+@media(max-width:350px) {.lift-preview {padding:10px;} .recovery-icon{width:32px;height:32px;font-size:19px;}}
+#sleep-training .chart svg {max-width:100%;}
