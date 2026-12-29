@@ -47,6 +47,22 @@ service cloud.firestore {
         && d.updatedAt == request.time
         && ((d.deleted && d.row == null) || (!d.deleted && validSleep(d.row,id)));
     }
+    function validTemplate(id) {
+      let d = request.resource.data;
+      let t = d.row;
+      return d.keys().hasOnly(['id','deleted','row','op','updatedAt'])
+        && d.id == id && id.matches('[a-zA-Z0-9_-]{1,150}')
+        && d.deleted == false && d.op is string && d.op.size() <= 150
+        && d.updatedAt == request.time
+        && t is map && t.keys().hasOnly(['id','name','exercises'])
+        && t.id == id && t.name is string && t.name.size() > 0 && t.name.size() <= 80
+        && t.exercises is list && t.exercises.size() > 0 && t.exercises.size() <= 100;
+    }
+    match /users/{uid}/templates/{templateId} {
+      allow read: if owner(uid);
+      allow create, update: if owner(uid) && validTemplate(templateId);
+      allow delete: if false;
+    }
     match /users/{uid}/sleep/{dateId} {
       allow read: if owner(uid);
       allow create, update: if owner(uid) && validSleepRecord(dateId);

@@ -86,9 +86,19 @@ export function mountSleepTracker(root, {onSave, onDelete, onError = () => {}}) 
     fields.date.disabled=busy||editing!==null;
     for(const name of ["bedtime","wakeTime","quality","notes","headache","severity"]) fields[name].disabled=busy;
   }
+  let touched=false;
+  function suggestTimes(){
+    if (editing || touched) return;
+    fields.bedtime.value=rows[0]?.bedtime ?? "";
+    fields.wakeTime.value=rows[0]?.wakeTime ?? "";
+    showDuration();
+  }
+  form.addEventListener("input", () => { touched=true; });
   function reset(){
     editing=null;
     form.reset();fields.date.value=localDate();fields.date.max=localDate();
+    touched=false;
+    suggestTimes();
     submit.textContent="Save sleep";cancel.hidden=true;
     say("");showDuration();applyBusy();
   }
@@ -163,7 +173,11 @@ export function mountSleepTracker(root, {onSave, onDelete, onError = () => {}}) 
   cancel.addEventListener("click",reset);
   reset();render();
   return {
-    setRows(next){if(disposed)return;rows=normalizeSleepRows(next);if(editing&&!rows.some(r=>r.date===editing))reset();render();},
+    setRows(next){if(disposed)return;rows=normalizeSleepRows(next);if(editing&&!rows.some(r=>r.date===editing))reset();suggestTimes();render();},
+    refreshDate(){
+      if(!editing && !touched) fields.date.value=localDate();
+      fields.date.max=localDate();
+    },
     reset,
     destroy(){disposed=true;form.removeEventListener("input",showDuration);form.removeEventListener("submit",save);cancel.removeEventListener("click",reset);root.replaceChildren();}
   };

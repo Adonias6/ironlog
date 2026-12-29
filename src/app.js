@@ -30,11 +30,12 @@ import {
   draftHasInput,
   countReady,
   setStarted,
-} from "./draft.js";
+} from "./draft.js?v=1.6.0";
+import {validateTemplate,normalizeTemplates,fromWorkout,templateDraft} from "./templates.js?v=1.6.0";
 import { CloudSync } from "./cloud.js?v=1.3.0";
 import { createSyncModel } from "./sync-model.js?v=1.3.0";
 import { SLEEP_STORAGE_KEY, normalizeSleepRows, validateSleep, serializeSleep, deserializeSleep, upsertSleep, deleteSleep } from "./sleep-model.js?v=1.5.0";
-import { mountSleepTracker } from "./sleep-ui.js?v=1.5.0";
+import { mountSleepTracker } from "./sleep-ui.js?v=1.6.0";
 import { exerciseProgress, recoveryOverview, matchSleepToTraining } from "./dashboard-model.js";
 import { formatSleepDuration } from "./sleep-model.js?v=1.5.0";
 const $ = (id) => document.getElementById(id);
@@ -445,6 +446,79 @@ function renderDashboard() {
   });
   $("records").replaceChildren(grid);
 }
+const templateKey="ironlog.templates.v1";
+const readTemplates=()=>normalizeTemplates(JSON.parse(localStorage.getItem(templateKey) ?? "[]"));
+const templateModel=createSyncModel({normalizeRows:normalizeTemplates,validate:validateTemplate,keyPrefix:"ironlog.templates.cloud.v1"});
+let templates=[], templateCloud;
+function showTemplates(next) {
+  templates=normalizeTemplates(next);
+  const picker=$("template-choice"), previous=picker.value;
+  picker.replaceChildren(...templates.map(t=>new Option(t.name,t.id)));
+  if(templates.some(t=>t.id===previous)) picker.value=previous;
+  $("templates").hidden=!!editing || !templates.length;
+}
+function currentTemplates(){
+  if ((cloud?.user || templateCloud?.user) && (!templateCloud?.active || cloud?.user?.uid!==templateCloud.user.uid))
+    throw new Error("Wait for template sync to connect.");
+  return templateCloud?.active ? templateCloud.currentRows() : readTemplates();
+}
+function checkedTemplates(item, original){
+  const all=currentTemplates();
+  if(original && JSON.stringify(all.find(t=>t.id===item.id))!==JSON.stringify(original))
+    throw new Error("Template changed elsewhere. Cancel and reopen it before editing.");
+  if(all.some(t=>t.id!==item.id && exerciseKey(t.name)===exerciseKey(item.name)))
+    throw new Error("Template name already used. Choose a different name.");
+  return [...all.filter(t=>t.id!==item.id),item];
+}
+function saveTemplate(item,original){
+  const next=checkedTemplates(item,original);
+  if(!templateCloud?.commit(next)){
+    localStorage.setItem(templateKey,JSON.stringify(next));
+    showTemplates(next);
+  }
+  $("template-choice").value=item.id;
+}
+function saveHistoryTemplate(key){
+  try {
+    const sets=currentRows().filter(r=>sessionKey(r)===key);
+    if(!sets.length) throw new Error("Workout no longer available.");
+    const name=prompt(`Name this template (all ${sets.length} sets)`,sets[0].session);
+    if(name===null) return;
+    saveTemplate(fromWorkout(sets,name));
+    notify("Template saved. Find it under Log workout.");
+  } catch(e){notify(e.message,true);}
+}
+function clearTemplateOption(){
+  $("keep-template").checked=false;
+  $("template-name").value="";
+  $("template-name-label").hidden=true;
+}
+$("keep-template").onchange=()=>{
+  $("template-name-label").hidden=!$("keep-template").checked;
+  if($("keep-template").checked){
+    $("template-name").value=$("session").value;
+    $("template-name").focus();
+  }
+};
+function openTemplate(edit){
+  try {
+    const item=currentTemplates().find(t=>t.id===$("template-choice").value);
+    if(!item) throw new Error("Select an available template.");
+    const next=templateDraft(item);
+    if(edit) editing={template:item,draft:next};
+    else {
+      if(!draftOK) throw new Error("Existing draft cannot be read. It has been kept.");
+      if((draftHasInput(draft)||draft.session.trim()) && !confirm("Replace your unfinished draft with this template?")) return;
+      writeDraft(localStorage,next);
+      draft=next;
+      clearTemplateOption();
+    }
+    renderWorkout();
+    $("log-heading").scrollIntoView({block:"center"});
+  } catch(e){notify(e.message,true);}
+}
+$("start-template").onclick=()=>openTemplate(false);
+$("edit-template").onclick=()=>openTemplate(true);
 function currentDraft() {
   return editing ? editing.draft : draft;
 }
@@ -555,7 +629,7 @@ function renderExercise(ex, index) {
       saveDraft();
     },
   );
-  remove.hidden = !!editing;
+  remove.hidden = !!editing?.row;
   heading.append(number, remove);
   const titleLabel = make("label", "exercise-name-label", "Exercise name");
   const title = inputText(
@@ -622,7 +696,7 @@ function renderExercise(ex, index) {
           refresh();
         },
       );
-      del.disabled = ex.sets.length === 1 || !!editing;
+      del.disabled = ex.sets.length === 1 || !!editing?.row;
       row.append(del);
       table.append(row);
     });
@@ -653,8 +727,16 @@ function renderExercise(ex, index) {
       table.lastElementChild.querySelector(".reps").focus();
     },
   );
-  add.hidden = !!editing;
-  options.append(add, detail);
+  const duplicate=button("text-button","Duplicate set",`Duplicate last set of exercise ${index+1}`,()=>{
+    const {weight_kg,reps}=ex.sets.at(-1);
+    if(!weight_kg.trim() || !reps.trim()) return showLogError("Enter weight and reps before duplicating a set.");
+    ex.sets.push(newSet({weight_kg,reps}));
+    renderSets();
+    refresh();
+  });
+  duplicate.hidden=add.hidden=!!editing?.row;
+  detail.hidden=!!editing?.template;
+  options.append(add,duplicate,detail);
   const notesLabel = make("label", "exercise-notes-label", "Notes (optional)"),
     notes = make("textarea", "exercise-notes");
   notes.rows = 2;
@@ -690,12 +772,23 @@ function renderWorkout() {
     ? "Update set"
     : "Finish & save workout";
   $("cancel-edit").hidden = !editing;
-  $("add-exercise").hidden = !!editing;
+  $("add-exercise").hidden = !!editing?.row;
+  $("templates").hidden=!!editing || !templates.length;
+  $("template-option").hidden=!!editing;
+  $("date").parentElement.hidden=!!editing?.template;
+  $("session-label").textContent=editing?.template ? "Template name" : "Session name";
   $("draft-status").hidden = !!editing;
   $("log-help").textContent = editing
     ? "Save the updated set to your history. Your unfinished workout draft stays unchanged."
     : "Your draft saves automatically on this device. Finish to add all completed exercises to your training history. No upload needed.";
   showLogError("");
+  if(editing?.template){
+    $("log-heading").textContent="Edit template";
+    $("submit-log").textContent="Save template";
+    $("log-help").textContent="Rename or adjust your template. Your workout draft and history stay unchanged.";
+  } else if(!editing && d.fromTemplate){
+    $("log-help").textContent="Review the prefilled sets and remove any you skipped before finishing.";
+  }
   if (!editing) saveDraft();
 }
 $("date").oninput = () => {
@@ -709,11 +802,12 @@ $("session").oninput = () => {
   saveDraft();
 };
 $("add-exercise").onclick = () => {
-  draft.exercises.push(newExercise());
+  currentDraft().exercises.push(newExercise());
   renderWorkout();
   $("exercise-list").lastElementChild.querySelector(".exercise-name").focus();
 };
 function editSet(row) {
+  if(editing?.template && !confirm("Discard unsaved template edits?")) return;
   editing = { row, draft: newDraft(row.date, row.session) };
   editing.draft.exercises = [
     newExercise({
@@ -734,9 +828,10 @@ function editSet(row) {
   location.hash = "log";
 }
 $("cancel-edit").onclick = () => {
+  const template=editing?.template;
   editing = null;
   renderWorkout();
-  location.hash = "history";
+  if(!template) location.hash = "history";
 };
 $("log-form").onsubmit = (e) => {
   e.preventDefault();
@@ -755,12 +850,28 @@ $("log-form").onsubmit = (e) => {
         })),
       })),
     };
+    if(editing?.template){
+      const item=fromWorkout(draftRows(normal,[]),normal.session,editing.template.id);
+      saveTemplate(item,editing.template);
+      editing=null;
+      renderWorkout();
+      notify("Template updated.");
+      return;
+    }
     const latest = currentRows();
     const additions = draftRows(normal, latest);
     const wasEdit = !!editing;
     if (wasEdit && additions.length !== 1)
       throw new Error("An edit must contain exactly one set.");
+    const item=!wasEdit && $("keep-template").checked ? fromWorkout(additions,$("template-name").value) : null;
+    if(item) checkedTemplates(item);
+    if(!wasEdit && d.fromTemplate && !confirm(`Save all ${additions.length} listed sets as completed on ${d.date}? Remove skipped sets first.`)) return;
     commit(mergeRows(latest, additions));
+    let templateError="";
+    if(item){
+      try {saveTemplate(item);} catch(e){templateError=e.message;}
+    }
+    if(!wasEdit) clearTemplateOption();
     if (wasEdit) editing = null;
     else {
       draft = newDraft(dayISO());
@@ -772,6 +883,7 @@ $("log-form").onsubmit = (e) => {
         ? "Set updated."
         : `Workout saved: ${additions.length} set${additions.length === 1 ? "" : "s"}. ${cloud?.active ? "Cloud sync runs automatically." : "Saved on this device; sign in to sync."}`,
     );
+    if(item) notify(templateError ? "Workout saved. Template failed: "+templateError : `Workout saved: ${additions.length} sets. Template saved.`,!!templateError);
     location.hash = "history";
   } catch (err) {
     showLogError(err.message);
@@ -838,6 +950,7 @@ function renderHistory() {
     const headerActions=make("div","history-workout-actions");
     const count=sets.length===total ? `${total} set${total===1?"":"s"}` : `${sets.length} of ${total} sets`;
     headerActions.append(make("span","badge",count),
+      button("tiny save-template","Save as template",`Save ${sets[0].session} as template`,()=>saveHistoryTemplate(key)),
       button("tiny danger delete-workout","Delete workout",`Delete workout ${sets[0].session} on ${sets[0].date}`,()=>deleteWorkout(key)));
     h.append(label,headerActions);
     session.append(h);
@@ -975,11 +1088,16 @@ async function importFile(e, kind) {
 }
 $("xlsx-import").onchange = (e) => importFile(e, "xlsx");
 $("json-import").onchange = (e) => importFile(e, "json");
+try {showTemplates(readTemplates());} catch {notify("Unreadable templates kept on this device.",true);}
 renderAll();
 renderWorkout();
+window.addEventListener("hashchange",sleepTracker.refreshDate);
+window.addEventListener("focus",sleepTracker.refreshDate);
 show();
 window.addEventListener("storage", (event) => {
   cloud?.refreshFromStorage(event);
+  templateCloud?.refreshFromStorage(event);
+  if(!templateCloud?.active && event.key===templateKey) showTemplates(readTemplates());
   sleepCloud?.refreshFromStorage(event);
   if (!sleepCloud?.active && event.key === SLEEP_STORAGE_KEY) {
     try {updateSleepRows(readSleep());} catch(e){notify(e.message,true);}
@@ -1027,17 +1145,30 @@ sleepCloud = new CloudSync({
     $("sleep-sync-status").dataset.status=state.kind;
   }
 });
+templateCloud=new CloudSync({
+  storage:localStorage,model:templateModel,collectionName:"templates",
+  guestRows:()=>{try{return readTemplates();}catch{return [];}},
+  onRows:showTemplates,
+  onStatus:state=>{
+    $("template-status").textContent=["local","synced"].includes(state.kind) ? "" : "Templates · "+state.message;
+  }
+});
 $("cloud-login").onclick = () => cloud.login();
 $("cloud-logout").onclick = async () => {
   try {
+    templateCloud.checkLogout();
     sleepCloud.checkLogout();
     const account = cloud.user?.uid;
     await cloud.logout();
-    if(account) sleepCloud.clearCache(account);
+    if(account) {
+      sleepCloud.clearCache(account);
+      templateCloud.clearCache(account);
+      if(editing?.template){editing=null;renderWorkout();}
+    }
   } catch (e) {
     notify(e.message, true);
   }
 };
-window.addEventListener("online", () => {cloud.reconnect();sleepCloud.reconnect();});
-window.addEventListener("offline", () => {cloud.reportSync();sleepCloud.reportSync();});
-if (globalThis.__IRONLOG_TEST_LOCAL_ONLY__ !== true) {cloud.start();sleepCloud.start();}
+window.addEventListener("online", () => {cloud.reconnect();sleepCloud.reconnect();templateCloud.reconnect();});
+window.addEventListener("offline", () => {cloud.reportSync();sleepCloud.reportSync();templateCloud.reportSync();});
+if (globalThis.__IRONLOG_TEST_LOCAL_ONLY__ !== true) {cloud.start();sleepCloud.start();templateCloud.start();}

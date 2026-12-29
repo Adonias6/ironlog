@@ -8,8 +8,8 @@
     />
     <meta name="theme-color" content="#101010" />
     <title>IRONLOG | Training dashboard</title>
-    <link rel="stylesheet" href="./src/style.css?v=1.5.0" />
-    <link rel="stylesheet" href="./src/sleep.css?v=1.5.0" />
+    <link rel="stylesheet" href="./src/style.css?v=1.6.0" />
+    <link rel="stylesheet" href="./src/sleep.css?v=1.6.0" />
   </head>
   <body>
     <div class="shell">
@@ -151,13 +151,21 @@
               </div>
               <span class="badge">KG</span>
             </div>
+            <div id="templates" hidden>
+              <label>Workout template<select id="template-choice"></select></label>
+              <div class="actions">
+                <button class="button secondary" id="start-template">Start draft</button>
+                <button class="button secondary" id="edit-template">Edit template</button>
+              </div>
+            </div>
+            <small class="muted" id="template-status" role="status"></small>
             <form id="log-form">
               <div class="form-grid workout-fields">
                 <label
                   >Workout date<input required type="date" id="date"
                 /></label>
                 <label
-                  >Session name<input
+                  ><span id="session-label">Session name</span><input
                     id="session"
                     placeholder="e.g. Push A"
                     maxlength="80"
@@ -179,6 +187,10 @@
                 ＋ Add exercise
               </button>
               <div id="log-error" class="log-error" role="alert" hidden></div>
+              <div id="template-option">
+                <label class="template-toggle"><input type="checkbox" id="keep-template"> Save as template</label>
+                <label id="template-name-label" hidden>Template name<input id="template-name" maxlength="80"></label>
+              </div>
               <div class="actions finish-actions">
                 <button class="primary button" type="submit" id="submit-log">
                   Finish &amp; save workout
@@ -276,6 +288,6 @@
         <footer>IRONLOG <span>•</span> BUILT FOR THE WORK</footer>
       </main>
     </div>
-    <script type="module" src="./src/app.js?v=1.5.0"></script>
+    <script type="module" src="./src/app.js?v=1.6.0"></script>
   </body>
 </html>
