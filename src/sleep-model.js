@@ -24,7 +24,13 @@ export function validateSleep(input) {
   const quality = Number(input.quality);
   if (!Number.isInteger(quality) || quality < 1 || quality > 5)
     throw new Error("Choose sleep quality from 1 to 5.");
+  const {headache, severity} = input;
+  if (headache != null && typeof headache !== "boolean")
+    throw new Error("Choose Yes, No or Not recorded.");
+  if (headache && (!Number.isInteger(severity) || severity < 1 || severity > 10))
+    throw new Error("Choose a headache severity from 1 to 10.");
   return {
+    ...(headache == null ? {} : headache ? {headache, severity} : {headache}),
     id: input.date,
     date: input.date,
     bedtime: input.bedtime,
@@ -75,7 +81,8 @@ export function sleepTrend(rows, anchor = localDate()) {
   });
   const logged = days.filter(d => d.durationMinutes !== null);
   const avg = key => logged.length ? logged.reduce((s,d) => s+d[key],0)/logged.length : null;
-  return {days, loggedCount: logged.length, averageMinutes: avg("durationMinutes"), averageQuality: avg("quality")};
+  const answered = days.map(d => lookup.get(d.date)?.headache).filter(v => typeof v === "boolean");
+  return {days, headacheCount: answered.filter(Boolean).length, answeredCount: answered.length, loggedCount: logged.length, averageMinutes: avg("durationMinutes"), averageQuality: avg("quality")};
 }
 export function formatSleepDuration(minutes) {
   if (minutes == null) return "—";
