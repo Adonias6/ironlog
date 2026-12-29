@@ -1,0 +1,7 @@
+# Personal data and backups never belong in the repository
+*.xlsx
+*.csv
+ironlog-backup-*.json
+node_modules/
+__pycache__/
+.DS_Store
