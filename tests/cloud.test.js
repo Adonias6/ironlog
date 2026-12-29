@@ -197,3 +197,30 @@ test("whole-workout deletion syncs every set tombstone and keeps other workouts 
   assert.deepEqual(sleeping.rows,[entry]);
   assert.equal(phone.status.kind,"synced");
 });
+
+import {validateTemplate, normalizeTemplates, fromWorkout, templateDraft} from "../src/templates.js";
+test("templates sync independently, with fresh draft ids and ordered sets",async()=>{
+  const server=fakeServer();
+  const opts={collectionName:"templates",model:createSyncModel({
+    normalizeRows:normalizeTemplates,validate:validateTemplate,keyPrefix:"ironlog.templates.cloud.v1"
+  })};
+  const a=browser(server,[],owner,new Map(),opts),b=browser(server,[],owner,new Map(),opts);
+  const workouts=browser(server), outsider=browser(server,[],other,new Map(),opts);
+  for(const client of [a,b,workouts,outsider]) await client.sync.start();
+  await sleep();
+  const sets=[{...row("second",80),set:2,notes:"private",rpe:8},row("first",70)];
+  const t=fromWorkout(sets,"Test");
+  a.sync.commit([t]);await sleep();
+  assert.deepEqual(b.rows,[t]);
+  assert.equal(outsider.sync.active,false);
+  assert.equal(outsider.rows.length,0);
+  const draft=templateDraft(b.rows[0]);
+  assert.deepEqual(draft.exercises[0].sets.map(s=>s.weight_kg),["70","80"]);
+  assert.equal(draft.exercises[0].notes,"");
+  assert.equal(draft.exercises[0].sets[1].rpe,"");
+  assert.notEqual(draft.exercises[0].sets[0].id,templateDraft(t).exercises[0].sets[0].id);
+  b.sync.commit([{...t,name:"Renamed"}]);await sleep();
+  assert.equal(a.rows[0].name,"Renamed");
+  assert.equal(workouts.rows.length,0);
+  assert.throws(()=>fromWorkout(sets," "));
+});
