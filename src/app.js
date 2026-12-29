@@ -35,7 +35,7 @@ import {validateTemplate,normalizeTemplates,fromWorkout,templateDraft} from "./t
 import { CloudSync } from "./cloud.js?v=1.3.0";
 import { createSyncModel } from "./sync-model.js?v=1.3.0";
 import { SLEEP_STORAGE_KEY, normalizeSleepRows, validateSleep, serializeSleep, deserializeSleep, upsertSleep, deleteSleep } from "./sleep-model.js?v=1.5.0";
-import { mountSleepTracker } from "./sleep-ui.js?v=1.6.0";
+import { mountSleepTracker } from "./sleep-ui.js?v=1.6.1";
 import { exerciseProgress, recoveryOverview, matchSleepToTraining } from "./dashboard-model.js";
 import { formatSleepDuration } from "./sleep-model.js?v=1.5.0";
 const $ = (id) => document.getElementById(id);
