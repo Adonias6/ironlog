@@ -8,7 +8,8 @@
     />
     <meta name="theme-color" content="#101010" />
     <title>IRONLOG | Training dashboard</title>
-    <link rel="stylesheet" href="./src/style.css?v=1.2.1" />
+    <link rel="stylesheet" href="./src/style.css?v=1.3.0" />
+    <link rel="stylesheet" href="./src/sleep.css?v=1.3.0" />
   </head>
   <body>
     <div class="shell">
@@ -25,6 +26,8 @@
             ><span>＋</span> Log workout</a
           ><a href="#history" data-page="history" class="nav-link"
             ><span>≡</span> Training history</a
+          ><a href="#sleep" data-page="sleep" class="nav-link"
+            ><span>☾</span> Sleep</a
           ><a href="#data" data-page="data" class="nav-link"
             ><span>⇄</span> Data & Excel</a
           >
@@ -215,6 +218,7 @@
             <div id="history-table"></div>
           </article>
         </section>
+        <section id="sleep" class="page" hidden><p id="sleep-sync-status" role="status">Saved on this device</p><div id="sleep-content"></div></section>
         <section id="data" class="page" hidden>
           <article class="card">
             <div class="eyebrow">YOUR DATA / YOUR CONTROL</div>
@@ -273,6 +277,6 @@
         <footer>IRONLOG <span>•</span> BUILT FOR THE WORK</footer>
       </main>
     </div>
-    <script type="module" src="./src/app.js?v=1.2.1"></script>
+    <script type="module" src="./src/app.js?v=1.3.0"></script>
   </body>
 </html>

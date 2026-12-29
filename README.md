@@ -45,3 +45,9 @@ One set per row. Fields: `id` (stable unique text), `date` (YYYY-MM-DD, local), 
 - `tests/browser_smoke.py` — phone viewport, local persistence, history editing, Excel import/export and v1 compatibility regression tests.
 
 Test with `npm test` (Node 20+; no install required). For browser regression tests install Python Playwright, openpyxl, and a Chromium browser (`python -m playwright install chromium`), then run `python tests/browser_smoke.py`. Set `IRONLOG_CHROMIUM_PATH` to an existing Chromium executable if needed.
+
+## Sleep tracker (v1.3)
+
+Record bedtime and wake time, waking date, perceived quality (1–5), and optional notes in the Sleep tab. Time in bed is calculated from clock times, with midnight rollover. The seven-day view excludes unlogged dates. Sleep entries are stored separately from workouts, one per waking date, and sync to the same authorized Google account.
+
+Before deploying this version, publish the updated Firestore template with the owner email substituted privately. Existing workout data and Excel exports stay compatible.

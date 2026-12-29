@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CloudSync } from "../src/cloud.js";
+import { createSyncModel } from "../src/sync-model.js";
+import { validateSleep, normalizeSleepRows } from "../src/sleep-model.js";
 import { validate } from "../src/model.js";
 const owner = { uid: "owner" },
   other = { uid: "other" };
@@ -19,14 +21,14 @@ function fakeServer() {
   const db = new Map(),
     listeners = new Set();
   let failWrites = false;
-  const snap = (uid) => ({
+  const snap = (uid, collection) => ({
     metadata: { fromCache: false, hasPendingWrites: false },
     docs: [...db.values()]
-      .filter((x) => x.uid === uid)
+      .filter((x) => x.uid === uid && x.collection === collection)
       .map((x) => ({ data: () => x.data })),
   });
   const broadcast = () => {
-    for (const l of [...listeners]) queueMicrotask(() => l.next(snap(l.uid)));
+    for (const l of [...listeners]) queueMicrotask(() => l.next(snap(l.uid,l.collection)));
   };
   return {
     fail(v) {
@@ -54,16 +56,16 @@ function fakeServer() {
           auth.currentUser = null;
           cb(null);
         },
-        collection: (_, a, uid) => ({ uid }),
-        doc: (_, a, uid, b, id) => ({ uid, id }),
+        collection: (_, a, uid, collection) => ({ uid, collection }),
+        doc: (_, a, uid, collection, id) => ({ uid, id, collection }),
         onSnapshot: (col, opts, next, error) => {
           if (col.uid !== owner.uid) {
             queueMicrotask(() => error({ code: "permission-denied" }));
             return () => {};
           }
-          const l = { uid: col.uid, next };
+          const l = { uid: col.uid, collection: col.collection, next };
           listeners.add(l);
-          queueMicrotask(() => next(snap(col.uid)));
+          queueMicrotask(() => next(snap(col.uid,col.collection)));
           return () => listeners.delete(l);
         },
         writeBatch: () => {
@@ -73,7 +75,7 @@ function fakeServer() {
             commit: async () => {
               if (failWrites) throw { code: "unavailable" };
               for (const { ref, data } of ops)
-                db.set(`${ref.uid}/${ref.id}`, { uid: ref.uid, data });
+                db.set(`${ref.uid}/${ref.collection}/${ref.id}`, { uid: ref.uid, collection:ref.collection, data });
               broadcast();
             },
           };
@@ -83,7 +85,7 @@ function fakeServer() {
     },
   };
 }
-function browser(server, guest = [], initial = owner, backing = new Map()) {
+function browser(server, guest = [], initial = owner, backing = new Map(), options = {}) {
   const out = { rows: [], status: null, backing };
   const storage = {
     getItem: (k) => backing.get(k),
@@ -92,6 +94,7 @@ function browser(server, guest = [], initial = owner, backing = new Map()) {
   };
   out.sync = new CloudSync({
     storage,
+    ...options,
     guestRows: () => guest,
     onRows: (r) => (out.rows = r),
     onStatus: (s) => (out.status = s),
@@ -163,4 +166,16 @@ test("connection by unauthorized account never activates or uploads guest data",
   await own.sync.start();
   await sleep();
   assert.equal(own.rows.length, 0);
+});
+
+test("sleep collection syncs edit and tombstone separately from workouts", async () => {
+  const options = {collectionName:"sleep",model:createSyncModel({normalizeRows:normalizeSleepRows,validate:validateSleep,keyPrefix:"ironlog.sleep.cloud.v1"})};
+  const server=fakeServer(), phone=browser(server,[],owner,new Map(),options),
+    pc=browser(server,[],owner,new Map(),options), training=browser(server);
+  await phone.sync.start();await pc.sync.start();await training.sync.start();await sleep();
+  const entry=validateSleep({date:"2026-12-29",bedtime:"23:00",wakeTime:"07:30",quality:4,notes:""});
+  phone.sync.commit([entry]);await sleep();assert.deepEqual(pc.rows,[entry]);assert.equal(training.rows.length,0);
+  pc.sync.commit([validateSleep({...entry,quality:5})]);await sleep();assert.equal(phone.rows[0].quality,5);
+  phone.sync.commit([]);await sleep();assert.equal(pc.rows.length,0);
+  assert.equal(phone.status.kind,"synced");
 });

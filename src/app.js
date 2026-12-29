@@ -30,7 +30,10 @@ import {
   countReady,
   setStarted,
 } from "./draft.js";
-import { CloudSync } from "./cloud.js";
+import { CloudSync } from "./cloud.js?v=1.3.0";
+import { createSyncModel } from "./sync-model.js?v=1.3.0";
+import { SLEEP_STORAGE_KEY, normalizeSleepRows, validateSleep, serializeSleep, deserializeSleep, upsertSleep, deleteSleep } from "./sleep-model.js";
+import { mountSleepTracker } from "./sleep-ui.js";
 const $ = (id) => document.getElementById(id);
 const fmt = (n) =>
   new Intl.NumberFormat("en-DK", { maximumFractionDigits: 2 }).format(n);
@@ -67,7 +70,21 @@ function notify(message, error = false) {
   $("notice").className = error ? "error" : "";
   $("notice").textContent = message;
 }
-let cloud = null;
+let cloud = null, sleepCloud = null;
+const sleepModel = createSyncModel({normalizeRows:normalizeSleepRows,validate:validateSleep,keyPrefix:"ironlog.sleep.cloud.v1"});
+const readSleep = () => deserializeSleep(localStorage.getItem(SLEEP_STORAGE_KEY));
+function currentSleep() { return sleepCloud?.active ? sleepCloud.currentRows() : readSleep(); }
+function commitSleep(next) {
+  if (sleepCloud?.commit(next)) return;
+  localStorage.setItem(SLEEP_STORAGE_KEY,serializeSleep(next));
+  sleepTracker.setRows(next);
+}
+const sleepTracker = mountSleepTracker($("sleep-content"), {
+  onSave: row => commitSleep(upsertSleep(currentSleep(),row)),
+  onDelete: id => commitSleep(deleteSleep(currentSleep(),id)),
+});
+try { sleepTracker.setRows(readSleep()); } catch(e) { setTimeout(()=>notify("Sleep history could not be opened; existing data kept.",true),0); }
+let lastSleepAccount = null;
 function currentRows() {
   return cloud?.active ? cloud.currentRows() : readStore(localStorage);
 }
@@ -93,6 +110,7 @@ const pages = {
     "The work you’ve put in.",
     "Review or correct your recorded sets.",
   ],
+  sleep: ["RECOVERY / SLEEP", "Rest. Recover. Repeat.", "Track sleep and see your recovery trends."],
   data: [
     "TRAINING / DATA",
     "Keep your data yours.",
@@ -843,6 +861,10 @@ renderWorkout();
 show();
 window.addEventListener("storage", (event) => {
   cloud?.refreshFromStorage(event);
+  sleepCloud?.refreshFromStorage(event);
+  if (!sleepCloud?.active && event.key === SLEEP_STORAGE_KEY) {
+    try {sleepTracker.setRows(readSleep());} catch(e){notify(e.message,true);}
+  }
   if (!cloud?.active && event.key === "ironlog.v1") {
     try {
       rows = readStore(localStorage);
@@ -875,14 +897,28 @@ cloud = new CloudSync({
     $("cloud-logout").hidden = !state.signedIn;
   },
 });
+sleepCloud = new CloudSync({
+  storage: localStorage, model: sleepModel, collectionName: "sleep",
+  guestRows: () => { try {return readSleep();} catch {return [];} },
+  onRows: (next) => sleepTracker.setRows(next),
+  onStatus: (state) => {
+    const account = sleepCloud?.user?.uid || null;
+    if(lastSleepAccount !== account) {sleepTracker.reset(); lastSleepAccount=account;}
+    $("sleep-sync-status").textContent=state.message;
+    $("sleep-sync-status").dataset.status=state.kind;
+  }
+});
 $("cloud-login").onclick = () => cloud.login();
 $("cloud-logout").onclick = async () => {
   try {
+    sleepCloud.checkLogout();
+    const account = cloud.user?.uid;
     await cloud.logout();
+    if(account) sleepCloud.clearCache(account);
   } catch (e) {
     notify(e.message, true);
   }
 };
-window.addEventListener("online", () => cloud.reconnect());
-window.addEventListener("offline", () => cloud.reportSync());
-if (globalThis.__IRONLOG_TEST_LOCAL_ONLY__ !== true) cloud.start();
+window.addEventListener("online", () => {cloud.reconnect();sleepCloud.reconnect();});
+window.addEventListener("offline", () => {cloud.reportSync();sleepCloud.reportSync();});
+if (globalThis.__IRONLOG_TEST_LOCAL_ONLY__ !== true) {cloud.start();sleepCloud.start();}

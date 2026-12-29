@@ -50,6 +50,26 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         path=Path(tmp)/f'raw-{w}.xlsx';download.value.save_as(path);book=load_workbook(path);values=list(book['Raw Sets'].values);assert len(values)==4;assert any(r[3]=='Incline Bench Press' and r[4]==1 and r[6]==9 for r in values[1:]);assert any(r[3]=='Cable Lateral Raise' and r[5]==6.25 and r[7]==8.5 for r in values[1:]);
         # Reimport same file without duplicates; Excel-compressed workbook is accepted.
         saved=Path(tmp)/f'resaved-{w}.xlsx';book.save(saved);page.locator('#xlsx-import').set_input_files(str(saved));page.get_by_text('3 sets imported and merged.').wait_for();assert '3 raw sets' in page.locator('#storage-status').inner_text();
+        nav(page,'sleep');check_width(page,'sleep '+str(w))
+        date_value=page.locator('input[name=date]').input_value()
+        page.locator('input[name=bedtime]').fill('23:30')
+        page.locator('input[name=wakeTime]').fill('07:15')
+        page.locator('select[name=quality]').select_option('4')
+        page.locator('textarea[name=notes]').fill('<img src=x onerror=alert(1)>')
+        assert page.locator('.sleep-duration').inner_text()=='Time in bed: 7h 45m'
+        page.get_by_role('button',name='Save sleep').click()
+        assert page.locator('.sleep-record').count()==1
+        assert page.locator('.sleep-avg').inner_text()=='7h 45m'
+        assert page.locator('.sleep-record img').count()==0
+        check_width(page,'sleep record '+str(w))
+        page.reload();assert page.locator('.sleep-record').count()==1
+        page.get_by_role('button',name=f'Edit sleep {date_value}').click()
+        page.locator('input[name=wakeTime]').fill('08:15')
+        page.get_by_role('button',name='Update sleep').click()
+        assert page.locator('.sleep-avg').inner_text()=='8h 45m'
+        page.get_by_role('button',name=f'Delete sleep {date_value}').click()
+        assert page.locator('.sleep-record').count()==0
+        assert page.locator('.sleep-avg').inner_text()=='—'
         print(f'PASS {w}×{h}: grouped input, decimal comma, no overflow, draft recovery, save/reload, edit, XLSX round trip',flush=True)
         browser.close()
     browser=launch()
