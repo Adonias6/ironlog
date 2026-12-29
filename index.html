@@ -30,8 +30,8 @@
           >
         </nav>
         <div class="sidebar-bottom">
-          <span class="dot"></span> Local storage active<small
-            >Your data stays on this device.</small
+          <span class="dot"></span> Private training data<small
+            >Sign in to sync your devices.</small
           >
         </div>
       </aside>
@@ -45,6 +45,29 @@
           </div>
           <a class="button primary" href="#log">＋ Log workout</a>
         </header>
+        <div class="cloud-strip" id="cloud-strip">
+          <div>
+            <span class="sync-indicator" id="sync-indicator"></span
+            ><span id="cloud-status" role="status" aria-live="polite"
+              >Checking cloud sync…</span
+            >
+          </div>
+          <button
+            type="button"
+            class="button secondary cloud-button"
+            id="cloud-login"
+            disabled
+          >
+            Sign in with Google</button
+          ><button
+            type="button"
+            class="button secondary cloud-button"
+            id="cloud-logout"
+            hidden
+          >
+            Sign out
+          </button>
+        </div>
         <div id="notice" role="status" aria-live="polite" hidden></div>
         <section id="dashboard" class="page">
           <a id="resume-draft" class="resume-draft" href="#log" hidden
@@ -221,9 +244,9 @@
           <article class="card">
             <h2>Backup & restore</h2>
             <p class="muted">
-              Your completed workouts and in-progress draft stay in this
-              browser, even when you close the app. Download a backup before
-              clearing site data or switching browsers.
+              Completed workouts sync across your signed-in devices. Unfinished
+              drafts stay in the current browser. Excel and JSON exports are
+              optional independent backups.
             </p>
             <div class="actions">
               <button id="json-export" class="secondary button">
@@ -240,9 +263,10 @@
             <h2>Storage status</h2>
             <div id="storage-status"></div>
             <p class="footnote">
-              No login, no analytics, no server-side personal data. GitHub only
-              hosts code; Excel exports remain on your device unless you choose
-              to share them.
+              GitHub only hosts code. When you sign in, completed workouts sync
+              to your private account. Unfinished drafts stay on the device
+              until you finish them. No analytics, and Excel exports stay on
+              your device.
             </p>
           </article>
         </section>

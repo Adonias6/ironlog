@@ -5,3 +5,6 @@ ironlog-backup-*.json
 node_modules/
 __pycache__/
 .DS_Store
+# Actual deployed rules contain private owner identity
+firebase/firestore.rules
+.firebase/

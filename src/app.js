@@ -30,6 +30,7 @@ import {
   countReady,
   setStarted,
 } from "./draft.js";
+import { CloudSync } from "./cloud.js";
 const $ = (id) => document.getElementById(id);
 const fmt = (n) =>
   new Intl.NumberFormat("en-DK", { maximumFractionDigits: 2 }).format(n);
@@ -66,7 +67,12 @@ function notify(message, error = false) {
   $("notice").className = error ? "error" : "";
   $("notice").textContent = message;
 }
+let cloud = null;
+function currentRows() {
+  return cloud?.active ? cloud.currentRows() : readStore(localStorage);
+}
 function commit(next) {
+  if (cloud?.commit(next)) return;
   if (!storeOK)
     throw new Error(
       "Storage is unavailable or unreadable. Reload before trying to save.",
@@ -635,7 +641,7 @@ $("log-form").onsubmit = (e) => {
         })),
       })),
     };
-    const latest = readStore(localStorage);
+    const latest = currentRows();
     const additions = draftRows(normal, latest);
     const wasEdit = !!editing;
     if (wasEdit && additions.length !== 1)
@@ -650,7 +656,7 @@ $("log-form").onsubmit = (e) => {
     notify(
       wasEdit
         ? "Set updated."
-        : `Workout saved on this device: ${additions.length} set${additions.length === 1 ? "" : "s"}. No upload required.`,
+        : `Workout saved: ${additions.length} set${additions.length === 1 ? "" : "s"}. ${cloud?.active ? "Cloud sync runs automatically." : "Saved on this device; sign in to sync."}`,
     );
     location.hash = "history";
   } catch (err) {
@@ -740,7 +746,7 @@ function renderHistory() {
             if (!confirm(`Delete ${r.exercise} set ${r.set} on ${r.date}?`))
               return;
             try {
-              commit(readStore(localStorage).filter((x) => x.id !== r.id));
+              commit(currentRows().filter((x) => x.id !== r.id));
               notify("Set deleted.");
             } catch (e) {
               notify(e.message, true);
@@ -762,7 +768,7 @@ function renderStatus() {
   const text = make(
     "p",
     "muted",
-    `${rows.length} raw set${rows.length === 1 ? "" : "s"} stored in this browser.`,
+    `${rows.length} raw set${rows.length === 1 ? "" : "s"} ${cloud?.active ? "in your private synced history." : "stored in this browser."}`,
   );
   $("storage-status").replaceChildren(text);
 }
@@ -836,7 +842,8 @@ renderAll();
 renderWorkout();
 show();
 window.addEventListener("storage", (event) => {
-  if (event.key === "ironlog.v1") {
+  cloud?.refreshFromStorage(event);
+  if (!cloud?.active && event.key === "ironlog.v1") {
     try {
       rows = readStore(localStorage);
       renderAll();
@@ -845,3 +852,37 @@ window.addEventListener("storage", (event) => {
     }
   }
 });
+
+// Cloud startup is independent of the local workout log. A network failure never blocks local data entry.
+cloud = new CloudSync({
+  storage: localStorage,
+  guestRows: () => {
+    try {
+      return readStore(localStorage);
+    } catch {
+      return [];
+    }
+  },
+  onRows: (next) => {
+    rows = next;
+    renderAll();
+  },
+  onStatus: (state) => {
+    $("cloud-status").textContent = state.message;
+    $("cloud-strip").dataset.status = state.kind;
+    $("cloud-login").hidden = state.signedIn;
+    $("cloud-login").disabled = !state.ready;
+    $("cloud-logout").hidden = !state.signedIn;
+  },
+});
+$("cloud-login").onclick = () => cloud.login();
+$("cloud-logout").onclick = async () => {
+  try {
+    await cloud.logout();
+  } catch (e) {
+    notify(e.message, true);
+  }
+};
+window.addEventListener("online", () => cloud.reconnect());
+window.addEventListener("offline", () => cloud.reportSync());
+if (globalThis.__IRONLOG_TEST_LOCAL_ONLY__ !== true) cloud.start();

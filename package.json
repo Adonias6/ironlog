@@ -1,10 +1,17 @@
 {
   "name": "ironlog",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "serve": "python3 -m http.server 8000"
+    "serve": "python3 -m http.server 8000",
+    "build:cloud": "esbuild src/cloud-sdk-entry.js --bundle --format=esm --minify --target=es2020 --legal-comments=linked --outfile=src/vendor/firebase.bundle.js"
+  },
+  "dependencies": {
+    "firebase": "^13.5.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }
