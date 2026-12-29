@@ -121,6 +121,10 @@ export const e1rm = (r) =>
 export const groupKey = (r) =>
   `${r.date}|${r.session.trim().toLowerCase()}|${exerciseKey(r.exercise)}`;
 export const sessionKey = (r) => `${r.date}|${r.session.trim().toLowerCase()}`;
+// Remove all sets in one date + session-name group, regardless of history search.
+export function removeWorkout(rows, key) {
+  return rows.filter(r => sessionKey(r) !== key);
+}
 export function filterPeriod(rows, days, today = new Date()) {
   if (days === "all") return rows;
   const start = new Date(today);

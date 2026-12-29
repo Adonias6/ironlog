@@ -179,3 +179,15 @@ test("sleep collection syncs edit and tombstone separately from workouts", async
   phone.sync.commit([]);await sleep();assert.equal(pc.rows.length,0);
   assert.equal(phone.status.kind,"synced");
 });
+
+test("whole-workout deletion syncs every set tombstone and keeps other workouts and sleep", async () => {
+  const {removeWorkout,sessionKey}=await import("../src/model.js");
+  const server=fakeServer(), phone=browser(server), pc=browser(server);
+  const a=row("set-a"), b={...row("set-b"),exercise:"Fly"}, c={...row("set-c"),session:"Legs"};
+  await phone.sync.start();await pc.sync.start();await sleep();
+  phone.sync.commit([a,b,c]);await sleep();assert.equal(pc.rows.length,3);
+  pc.sync.commit(removeWorkout(pc.rows,sessionKey(a)));await sleep();
+  assert.deepEqual(phone.rows.map(r=>r.id),["set-c"]);
+  assert.deepEqual(pc.rows.map(r=>r.id),["set-c"]);
+  assert.equal(phone.status.kind,"synced");
+});

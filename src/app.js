@@ -17,7 +17,8 @@ import {
   volume,
   e1rm,
   sessionKey,
-} from "./model.js";
+  removeWorkout,
+} from "./model.js?v=1.4.1";
 import { buildWorkbook, readWorkbook } from "./xlsx.js";
 import {
   newDraft,
@@ -777,6 +778,24 @@ $("log-form").onsubmit = (e) => {
     $("log-error").scrollIntoView({ block: "nearest" });
   }
 };
+function deleteWorkout(key) {
+  try {
+    const current=currentRows();
+    const matching=current.filter(r=>sessionKey(r)===key);
+    if(!matching.length) {notify("This workout is already gone."); return;}
+    const first=matching[0], exercises=new Set(matching.map(r=>exerciseKey(r.exercise))).size;
+    const message=`Delete entire workout “${first.session}” on ${first.date}? This removes all ${matching.length} set${matching.length===1?"":"s"} across ${exercises} exercise${exercises===1?"":"s"}, including any hidden by search. This cannot be undone. It does not delete sleep logs or other workouts.`;
+    if(!confirm(message)) return;
+    const latest=currentRows(), confirmedIds=new Set(matching.map(r=>r.id));
+    const newMatches=latest.filter(r=>sessionKey(r)===key);
+    if(newMatches.some(r=>!confirmedIds.has(r.id))) {
+      notify("This workout changed during confirmation. Review it and try again.",true);
+      return;
+    }
+    commit(removeWorkout(latest,key));
+    notify(`Workout deleted. ${newMatches.length} set${newMatches.length===1?"":"s"} removed.`);
+  } catch(e) {notify(e.message,true);}
+}
 function renderHistory() {
   const search = $("history-search").value.toLowerCase(),
     all = [...rows]
@@ -807,7 +826,7 @@ function renderHistory() {
     workouts.get(key).push(r);
   }
   const list = make("div", "history-list");
-  for (const sets of workouts.values()) {
+  for (const [key, sets] of workouts.entries()) {
     const session = make("article", "history-session");
     const h = make("div", "history-session-heading");
     const label = make("div");
@@ -815,7 +834,12 @@ function renderHistory() {
       make("strong", "", sets[0].session),
       make("small", "", sets[0].date),
     );
-    h.append(label, make("span", "badge", `${sets.length} sets`));
+    const total = rows.filter(r=>sessionKey(r)===key).length;
+    const headerActions=make("div","history-workout-actions");
+    const count=sets.length===total ? `${total} set${total===1?"":"s"}` : `${sets.length} of ${total} sets`;
+    headerActions.append(make("span","badge",count),
+      button("tiny danger delete-workout","Delete workout",`Delete workout ${sets[0].session} on ${sets[0].date}`,()=>deleteWorkout(key)));
+    h.append(label,headerActions);
     session.append(h);
     const groups = new Map();
     for (const r of sets) {
