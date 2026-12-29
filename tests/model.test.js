@@ -64,3 +64,11 @@ test("XLSX archive export", () => {
   assert.equal(new DataView(bytes.buffer).getUint32(0, true), 0x04034b50);
   assert.ok(bytes.length > 1000);
 });
+
+test("whole-workout deletion removes all matching exercises, preserves other dates and session names", async () => {
+  const {removeWorkout,sessionKey}=await import("../src/model.js");
+  const otherExercise={...a,id:"other",exercise:"Cable Fly",session:" push "};
+  const otherDate={...a,id:"next",date:"2026-12-29"};
+  const otherSession={...a,id:"leg",session:"Leg day"};
+  assert.deepEqual(removeWorkout([a,b,otherExercise,otherDate,otherSession],sessionKey(a)),[otherDate,otherSession]);
+});
