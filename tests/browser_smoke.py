@@ -1,20 +1,59 @@
-"""Local UI smoke test (requires Python playwright/openpyxl and Chromium)."""
+"""Phone-first browser regression tests. Requires playwright/openpyxl and Chromium.
+Run: python tests/browser_smoke.py (optional IRONLOG_CHROMIUM_PATH).
+"""
+from datetime import date
 from pathlib import Path
 import functools, threading, tempfile, os
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from playwright.sync_api import sync_playwright
 from openpyxl import load_workbook
-ROOT=Path(__file__).resolve().parents[1]
-handler=functools.partial(SimpleHTTPRequestHandler,directory=str(ROOT))
-server=ThreadingHTTPServer(('127.0.0.1',0),handler)
+ROOT = Path(__file__).resolve().parents[1]
+handler = functools.partial(SimpleHTTPRequestHandler, directory=str(ROOT))
+server = ThreadingHTTPServer(('127.0.0.1',0),handler)
 threading.Thread(target=server.serve_forever,daemon=True).start()
-url=f'http://127.0.0.1:{server.server_port}/'
+url = f'http://127.0.0.1:{server.server_port}/'
+
+def nav(page, name):
+    page.locator(f'a[data-page="{name}"]').click()
+    page.locator(f'#{name}').wait_for(state='visible')
+
+def check_width(page, name):
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth+1'), f'Horizontal overflow: {name}'
+    assert page.evaluate('''() => [...document.querySelectorAll('input,textarea,select')].filter(el=>!!el.getClientRects().length).every(el=>parseFloat(getComputedStyle(el).fontSize)>=16)'''), f'Too small inputs: {name}'
+
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
- browser=p.chromium.launch(headless=True,executable_path=os.environ.get('IRONLOG_CHROMIUM_PATH'),args=['--no-sandbox']); context=browser.new_context(viewport={'width':1280,'height':900},accept_downloads=True); page=context.new_page(); errors=[];page.on('pageerror',lambda e: errors.append(str(e)));page.goto(url);page.locator('#stats').wait_for(); assert page.get_by_text('No training data yet').count()==2
- page.locator('a[data-page="log"]').click();page.locator('#date').fill('2026-12-29');page.locator('#session').fill('Push A');page.locator('#exercise').fill('Bench Press');page.get_by_label('Set 1 weight kg').fill('100');page.get_by_label('Set 1 reps').fill('5');page.get_by_label('Set 1 RPE').fill('8');page.locator('#add-set').click();page.get_by_label('Set 2 weight kg').fill('105');page.get_by_label('Set 2 reps').fill('3');page.locator('#submit-log').click();assert '2 sets saved' in page.locator('#notice').inner_text();page.locator('a[data-page="dashboard"]').click();page.locator('#period').select_option('all'); assert '815' in page.locator('#stats').inner_text();assert page.locator('#strength-chart svg').count()==1
- page.screenshot(path='/tmp/ironlog-desktop.png',full_page=True);page.reload();page.locator('#period').select_option('all');assert '815' in page.locator('#stats').inner_text();page.locator('a[data-page="history"]').click();assert page.locator('tbody tr').count()==2;page.get_by_role('button',name='Edit').first.click();page.get_by_label('Set 1 reps').fill('6');page.locator('#submit-log').click();assert 'Set updated.' in page.locator('#notice').inner_text();page.locator('a[data-page="data"]').click();
- with page.expect_download() as download:page.locator('#xlsx-export').click()
- path=Path(tmp)/'raw.xlsx';download.value.save_as(path);book=load_workbook(path);values=list(book['Raw Sets'].values);assert len(values)==3;assert values[1][3]=='Bench Press';assert values[1][6]==6;book.save(Path(tmp)/'resaved.xlsx');print('Excel export: verified raw sheet and edited reps')
- # Fresh browser context: Excel-generated compressed archive import and restore.
- fresh=browser.new_context(viewport={'width':390,'height':844});mobile=fresh.new_page();mobile.on('pageerror',lambda e: errors.append(str(e)));mobile.goto(url+'#data');mobile.on('dialog',lambda dialog:dialog.accept());mobile.locator('#xlsx-import').set_input_files(str(Path(tmp)/'resaved.xlsx'));mobile.get_by_text('2 sets imported and merged.').wait_for();mobile.locator('a[data-page="dashboard"]').click();mobile.locator('#period').select_option('all');assert '915' in mobile.locator('#stats').inner_text();assert mobile.evaluate('document.documentElement.scrollWidth <= window.innerWidth');mobile.screenshot(path='/tmp/ironlog-mobile.png',full_page=True);assert not errors,errors;print('UI smoke test passed: log, edit, persist, export, import, dashboard and mobile layout');browser.close()
+    def launch(): return p.chromium.launch(headless=True,executable_path=os.environ.get('IRONLOG_CHROMIUM_PATH'), args=['--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--single-process'])
+    errors=[]
+    for w,h in [(320,568),(360,800),(390,844),(430,932),(480,900)]:
+        browser=launch()
+        context=browser.new_context(viewport={'width':w,'height':h},device_scale_factor=2,is_mobile=True,has_touch=True,accept_downloads=True)
+        page=context.new_page();page.on('pageerror',lambda e: errors.append(str(e)));page.on('dialog',lambda dialog:dialog.accept())
+        page.goto(url); page.get_by_text('No training data yet').first.wait_for(); check_width(page,'dashboard '+str(w))
+        nav(page,'log');check_width(page,'log '+str(w));page.locator('#date').fill(date.today().isoformat());page.locator('#session').fill('Push A')
+        page.get_by_label('Exercise 1 name',exact=True).fill('Incline Bench Press');page.get_by_label('Exercise 1, set 1 weight kg',exact=True).fill('60');page.get_by_label('Exercise 1, set 1 reps',exact=True).fill('8');
+        page.get_by_label('Add set to exercise 1').click();page.get_by_label('Exercise 1, set 2 weight kg',exact=True).fill('70');page.get_by_label('Exercise 1, set 2 reps',exact=True).fill('5');
+        page.locator('#add-exercise').click();page.get_by_label('Exercise 2 name',exact=True).fill('Cable Lateral Raise');page.get_by_label('Exercise 2, set 1 weight kg',exact=True).fill('6,25');page.get_by_label('Exercise 2, set 1 reps',exact=True).fill('12');
+        page.locator('.exercise-card').nth(1).get_by_role('button',name='RPE & notes').click();page.get_by_label('Exercise 2, set 1 RPE',exact=True).fill('8,5');page.locator('.exercise-notes').nth(1).fill('Controlled tempo');check_width(page,'RPE '+str(w));assert '3 sets ready' in page.locator('#draft-status').inner_text();
+        # Draft persists across navigation, reload and browser tab close. No forced download.
+        nav(page,'dashboard');nav(page,'log');page.reload();assert page.get_by_label('Exercise 2, set 1 weight kg',exact=True).input_value()=='6,25';assert page.locator('.exercise-card').count()==2
+        page.close();page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept());page.goto(url+'#log');assert page.get_by_label('Exercise 1, set 2 reps',exact=True).input_value()=='5';assert 'Controlled tempo'==page.locator('.exercise-notes').nth(1).input_value();
+        # Incomplete row is blocked, but remains saved as draft.
+        page.get_by_label('Add set to exercise 2').click();page.get_by_label('Exercise 2, set 2 weight kg',exact=True).fill('7,5');page.locator('#submit-log').click();assert 'set 2' in page.locator('#log-error').inner_text();page.get_by_label('Remove exercise 2 set 2').click();
+        if w==390: page.screenshot(path='/tmp/ironlog-mobile-log.png',full_page=True)
+        page.locator('#submit-log').click();page.locator('#history').wait_for(state='visible');assert '3 sets' in page.locator('#notice').inner_text();assert page.locator('.history-session').count()==1;assert page.locator('.history-exercise').count()==2;assert '6,25 kg' in page.locator('#history-table').inner_text();check_width(page,'history '+str(w));
+        nav(page,'dashboard');page.locator('#period').select_option('all');assert '905' in page.locator('#stats').inner_text();assert page.locator('#strength-chart svg').count()==1;page.reload();assert '905' in page.locator('#stats').inner_text();
+        if w==390: page.screenshot(path='/tmp/ironlog-mobile-dashboard.png',full_page=True)
+        # New draft must survive editing a previously saved set.
+        nav(page,'log');page.get_by_label('Exercise 1 name',exact=True).fill('Deadlift');nav(page,'history');page.get_by_label('Edit Incline Bench Press set 1',exact=True).click();page.get_by_label('Exercise 1, set 1 reps',exact=True).fill('9');page.locator('#submit-log').click();assert 'Set updated.' in page.locator('#notice').inner_text();nav(page,'log');assert page.get_by_label('Exercise 1 name',exact=True).input_value()=='Deadlift';
+        nav(page,'data');check_width(page,'data '+str(w));
+        with page.expect_download() as download:page.locator('#xlsx-export').click()
+        path=Path(tmp)/f'raw-{w}.xlsx';download.value.save_as(path);book=load_workbook(path);values=list(book['Raw Sets'].values);assert len(values)==4;assert any(r[3]=='Incline Bench Press' and r[4]==1 and r[6]==9 for r in values[1:]);assert any(r[3]=='Cable Lateral Raise' and r[5]==6.25 and r[7]==8.5 for r in values[1:]);
+        # Reimport same file without duplicates; Excel-compressed workbook is accepted.
+        saved=Path(tmp)/f'resaved-{w}.xlsx';book.save(saved);page.locator('#xlsx-import').set_input_files(str(saved));page.get_by_text('3 sets imported and merged.').wait_for();assert '3 raw sets' in page.locator('#storage-status').inner_text();
+        print(f'PASS {w}×{h}: grouped input, decimal comma, no overflow, draft recovery, save/reload, edit, XLSX round trip',flush=True)
+        browser.close()
+    browser=launch()
+    desktop=browser.new_context(viewport={'width':1280,'height':900});page=desktop.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.goto(url);
+    page.evaluate('''() => localStorage.setItem('ironlog.v1', JSON.stringify({version:1, rows:[{id:'legacy',date:'2026-12-29',session:'Legacy workout',exercise:'Squat',set:1,weight_kg:125,reps:5,rpe:null,notes:''}]}))''');page.reload();nav(page,'history');assert 'Legacy workout' in page.locator('#history-table').inner_text();nav(page,'dashboard');page.locator('#period').select_option('all');assert '625' in page.locator('#stats').inner_text();print('PASS desktop: existing v1 records remain readable after update',flush=True)
+    assert not errors,errors;browser.close()
 server.shutdown()

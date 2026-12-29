@@ -2,8 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#10151e" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#101010" />
     <title>IRONLOG | Training dashboard</title>
     <link rel="stylesheet" href="./src/style.css" />
   </head>
@@ -33,6 +36,7 @@
         </div>
       </aside>
       <main>
+        <div class="mobile-brand">IRONLOG</div>
         <header>
           <div>
             <div class="eyebrow" id="page-kicker">TRAINING / OVERVIEW</div>
@@ -43,6 +47,14 @@
         </header>
         <div id="notice" role="status" aria-live="polite" hidden></div>
         <section id="dashboard" class="page">
+          <a id="resume-draft" class="resume-draft" href="#log" hidden
+            ><span
+              ><strong>Resume workout</strong
+              ><small id="resume-draft-count"
+                >Draft saved on this device</small
+              ></span
+            ><span aria-hidden="true">→</span></a
+          >
           <div class="section-heading">
             <h2>Training overview</h2>
             <label class="inline-label"
@@ -107,47 +119,43 @@
             <div class="section-heading">
               <div>
                 <div class="eyebrow">WORKOUT / NEW ENTRY</div>
-                <h2 id="log-heading">Log your lifts</h2>
+                <h2 id="log-heading">Your workout</h2>
               </div>
               <span class="badge">KG</span>
             </div>
             <form id="log-form">
-              <div class="form-grid">
+              <div class="form-grid workout-fields">
                 <label
-                  >Workout date<input required type="date" id="date" /></label
-                ><label
+                  >Workout date<input required type="date" id="date"
+                /></label>
+                <label
                   >Session name<input
                     id="session"
                     placeholder="e.g. Push A"
-                    maxlength="80" /></label
-                ><label
-                  >Exercise<input
-                    required
-                    id="exercise"
-                    list="exercises"
-                    placeholder="e.g. Bench Press"
-                    maxlength="100" /><datalist id="exercises"></datalist
-                ></label>
+                    maxlength="80"
+                /></label>
               </div>
-              <div class="set-header">
-                <span>SET</span><span>WEIGHT (kg)</span><span>REPS</span
-                ><span>RPE (optional)</span><span></span>
-              </div>
-              <div id="sets"></div>
-              <button type="button" class="secondary button" id="add-set">
-                ＋ Add set</button
-              ><label class="notes-label"
-                >Notes (optional)<textarea
-                  id="notes"
-                  rows="3"
-                  placeholder="Technique, energy, or anything worth remembering"
-                  maxlength="500"
-                ></textarea>
-              </label>
-              <div class="actions">
+              <div
+                id="draft-status"
+                class="draft-status"
+                role="status"
+                aria-live="polite"
+              ></div>
+              <datalist id="exercises"></datalist>
+              <div id="exercise-list" class="exercise-list"></div>
+              <button
+                type="button"
+                class="secondary button add-exercise"
+                id="add-exercise"
+              >
+                ＋ Add exercise
+              </button>
+              <div id="log-error" class="log-error" role="alert" hidden></div>
+              <div class="actions finish-actions">
                 <button class="primary button" type="submit" id="submit-log">
-                  Save sets</button
-                ><button
+                  Finish &amp; save workout
+                </button>
+                <button
                   type="button"
                   class="secondary button"
                   id="cancel-edit"
@@ -156,9 +164,10 @@
                   Cancel edit
                 </button>
               </div>
-              <p class="footnote">
-                Log one exercise at a time; use the same date and session name
-                to group lifts into a workout.
+              <p class="footnote" id="log-help">
+                Each entry is automatically saved as a draft on this device.
+                Finish your workout to add it to your training history. No
+                upload required.
               </p>
             </form>
           </article>
@@ -168,7 +177,7 @@
             <div class="section-heading">
               <div>
                 <div class="eyebrow">RAW LOG</div>
-                <h2>All recorded sets</h2>
+                <h2>Recorded workouts</h2>
               </div>
               <div class="inline-label">
                 <label
@@ -189,8 +198,9 @@
             <h2>Excel workbook</h2>
             <p class="muted">
               Export every logged set to a real .xlsx file. Keep it separately
-              from GitHub and open it in Excel. Import that workbook again to
-              restore or add data from another device.
+              from GitHub and open it in Excel whenever you want. Your workouts
+              are already saved automatically. Import is optional for restoring
+              a backup or moving to a new device.
             </p>
             <div class="actions">
               <button id="xlsx-export" class="primary button">
@@ -211,8 +221,9 @@
           <article class="card">
             <h2>Backup & restore</h2>
             <p class="muted">
-              Your records are saved in this browser on this device. Download a
-              backup before clearing site data or switching browsers.
+              Your completed workouts and in-progress draft stay in this
+              browser, even when you close the app. Download a backup before
+              clearing site data or switching browsers.
             </p>
             <div class="actions">
               <button id="json-export" class="secondary button">

@@ -16,12 +16,23 @@ import {
   sortRows,
   volume,
   e1rm,
-  uid,
+  sessionKey,
 } from "./model.js";
 import { buildWorkbook, readWorkbook } from "./xlsx.js";
+import {
+  newDraft,
+  newExercise,
+  newSet,
+  readDraft,
+  writeDraft,
+  draftRows,
+  draftHasInput,
+  countReady,
+  setStarted,
+} from "./draft.js";
 const $ = (id) => document.getElementById(id);
 const fmt = (n) =>
-  new Intl.NumberFormat("en-DK", { maximumFractionDigits: 1 }).format(n);
+  new Intl.NumberFormat("en-DK", { maximumFractionDigits: 2 }).format(n);
 const compact = (n) =>
   new Intl.NumberFormat("en", {
     notation: "compact",
@@ -30,6 +41,13 @@ const compact = (n) =>
 let rows = [],
   editing = null,
   storeOK = true;
+let draft = newDraft(),
+  draftOK = true;
+try {
+  draft = readDraft(localStorage);
+} catch (e) {
+  draftOK = false;
+}
 try {
   rows = readStore(localStorage);
 } catch (e) {
@@ -307,144 +325,351 @@ function renderDashboard() {
   });
   $("records").replaceChildren(grid);
 }
-function numInput(cls, aria, min, max, step, value, required = true) {
+function currentDraft() {
+  return editing ? editing.draft : draft;
+}
+function saveDraft() {
+  if (editing) return;
+  $("resume-draft").hidden = !draftHasInput(draft);
+  $("resume-draft-count").textContent =
+    `${countReady(draft)} sets ready · draft saved on this device`;
+  try {
+    if (!draftOK) throw new Error("Saved draft is unreadable.");
+    writeDraft(localStorage, draft);
+    const ready = countReady(draft);
+    $("draft-status").textContent = ready
+      ? `✓ Draft saved on this device · ${ready} set${ready === 1 ? "" : "s"} ready`
+      : "✓ Draft saves automatically on this device";
+    $("draft-status").classList.remove("error");
+  } catch (e) {
+    $("draft-status").textContent =
+      "Draft could not be saved. Keep this page open until you finish.";
+    $("resume-draft-count").textContent = "Draft is not yet safely saved";
+    $("draft-status").classList.add("error");
+  }
+}
+function showLogError(text) {
+  $("log-error").hidden = !text;
+  $("log-error").textContent = text || "";
+}
+function button(cls, text, label, action) {
+  const b = make("button", cls, text);
+  b.type = "button";
+  if (label) b.setAttribute("aria-label", label);
+  b.onclick = action;
+  return b;
+}
+function inputText(cls, aria, value, placeholder, max, action) {
   const el = make("input", cls);
-  el.type = "number";
-  el.min = min;
-  el.max = max;
-  el.step = step;
-  el.inputMode = step === "1" ? "numeric" : "decimal";
-  el.required = required;
   el.setAttribute("aria-label", aria);
   el.value = value ?? "";
-  el.placeholder = required ? (cls === "weight" ? "0" : "8") : "—";
+  el.placeholder = placeholder;
+  el.maxLength = max;
+  el.oninput = () => action(el.value);
   return el;
 }
-function renumber() {
-  const all = [...$("sets").children];
-  all.forEach((row, i) => {
-    row.querySelector("span").textContent = i + 1;
-    row.querySelector(".remove-set").disabled = all.length === 1;
-    row
-      .querySelector(".weight")
-      .setAttribute("aria-label", `Set ${i + 1} weight kg`);
-    row.querySelector(".reps").setAttribute("aria-label", `Set ${i + 1} reps`);
-    row.querySelector(".rpe").setAttribute("aria-label", `Set ${i + 1} RPE`);
-    row
-      .querySelector("button")
-      .setAttribute("aria-label", `Remove set ${i + 1}`);
-  });
-}
-function addSet(data = {}) {
-  const row = make("div", "set-row"),
-    remove = make("button", "remove-set", "×");
-  remove.type = "button";
-  remove.onclick = () => {
-    row.remove();
-    renumber();
-  };
-  row.append(
-    make("span", "", String($("sets").children.length + 1)),
-    numInput("weight", "Weight", "0", "10000", "0.01", data.weight_kg),
-    numInput("reps", "Reps", "1", "1000", "1", data.reps),
-    numInput("rpe", "RPE", "1", "10", "0.5", data.rpe, false),
-    remove,
+function setInput(cls, label, value, mode, action) {
+  // Text input + inputmode handles decimal commas on Danish keyboards, and avoids iOS spinner/zoom bugs.
+  const el = inputText(
+    cls,
+    label,
+    value,
+    cls === "rpe" ? "—" : cls === "weight" ? "kg" : "reps",
+    12,
+    action,
   );
-  $("sets").append(row);
-  renumber();
+  el.inputMode = mode;
+  el.autocomplete = "off";
+  return el;
 }
-function resetForm(keepSession = true) {
-  editing = null;
-  $("log-heading").textContent = "Log your lifts";
-  $("submit-log").textContent = "Save sets";
-  $("cancel-edit").hidden = true;
-  if (!keepSession) {
-    $("date").value = dayISO();
-    $("session").value = "";
+function normalizeNumeric(value) {
+  return String(value ?? "")
+    .trim()
+    .replace(",", ".");
+}
+function exerciseSummary(ex) {
+  const weight = ex.sets.reduce((sum, s) => {
+    const w = Number(normalizeNumeric(s.weight_kg)),
+      r = Number(normalizeNumeric(s.reps));
+    return (
+      sum +
+      (Number.isFinite(w) && Number.isFinite(r) && w >= 0 && r > 0 ? w * r : 0)
+    );
+  }, 0);
+  const count = ex.sets.filter(
+    (s) =>
+      normalizeNumeric(s.weight_kg) !== "" &&
+      Number(normalizeNumeric(s.weight_kg)) >= 0 &&
+      Number(normalizeNumeric(s.reps)) > 0,
+  ).length;
+  return count
+    ? `${count} set${count === 1 ? "" : "s"} · ${fmt(weight)} kg volume`
+    : "Ready to log sets";
+}
+function lastLiftText(name) {
+  const old = sortRows(rows).find(
+    (r) => exerciseKey(r.exercise) === exerciseKey(name || ""),
+  );
+  return old ? `Last: ${fmt(old.weight_kg)} kg × ${old.reps}` : "";
+}
+function renderExercise(ex, index) {
+  const card = make("article", "exercise-card");
+  card.dataset.exerciseId = ex.id;
+  const heading = make("div", "exercise-heading");
+  const number = make("span", "exercise-number", `EXERCISE ${index + 1}`);
+  const remove = button(
+    "icon-button remove-exercise",
+    "×",
+    `Remove exercise ${index + 1}`,
+    () => {
+      if (ex.name.trim() || ex.sets.some(setStarted)) {
+        if (!confirm(`Remove ${ex.name || "this exercise"} from the draft?`))
+          return;
+      }
+      currentDraft().exercises = currentDraft().exercises.filter(
+        (x) => x.id !== ex.id,
+      );
+      if (!currentDraft().exercises.length)
+        currentDraft().exercises = [newExercise()];
+      renderWorkout();
+      saveDraft();
+    },
+  );
+  remove.hidden = !!editing;
+  heading.append(number, remove);
+  const titleLabel = make("label", "exercise-name-label", "Exercise name");
+  const title = inputText(
+    "exercise-name",
+    `Exercise ${index + 1} name`,
+    ex.name,
+    "e.g. Incline Bench Press",
+    100,
+    (value) => {
+      ex.name = value;
+      showLogError("");
+      last.textContent = lastLiftText(value);
+      saveDraft();
+    },
+  );
+  title.setAttribute("list", "exercises");
+  title.autocomplete = "off";
+  titleLabel.append(title);
+  const status = make("div", "exercise-summary", exerciseSummary(ex)),
+    last = make("span", "last-lift", lastLiftText(ex.name));
+  const setHeader = make("div", "set-header");
+  for (const v of ["SET", "WEIGHT (kg)", "REPS", "RPE", ""])
+    setHeader.append(make("span", "", v));
+  const table = make("div", "exercise-sets");
+  const refresh = () => {
+    showLogError("");
+    status.textContent = exerciseSummary(ex);
+    saveDraft();
+  };
+  function renderSets() {
+    table.replaceChildren();
+    ex.sets.forEach((s, i) => {
+      const row = make("div", "set-row");
+      const prefix = `Exercise ${index + 1}, set ${i + 1}`;
+      row.append(
+        make("span", "set-num", String(i + 1)),
+        setInput(
+          "weight",
+          `${prefix} weight kg`,
+          s.weight_kg,
+          "decimal",
+          (v) => {
+            s.weight_kg = v;
+            refresh();
+          },
+        ),
+        setInput("reps", `${prefix} reps`, s.reps, "numeric", (v) => {
+          s.reps = v;
+          refresh();
+        }),
+        setInput("rpe", `${prefix} RPE`, s.rpe, "decimal", (v) => {
+          s.rpe = v;
+          refresh();
+        }),
+      );
+      const del = button(
+        "remove-set",
+        "×",
+        `Remove exercise ${index + 1} set ${i + 1}`,
+        () => {
+          if (ex.sets.length === 1) return;
+          ex.sets.splice(i, 1);
+          renderSets();
+          refresh();
+        },
+      );
+      del.disabled = ex.sets.length === 1 || !!editing;
+      row.append(del);
+      table.append(row);
+    });
   }
-  $("exercise").value = "";
-  $("notes").value = "";
-  $("sets").replaceChildren();
-  addSet();
+  const options = make("div", "exercise-options");
+  const detail = button(
+    "text-button",
+    ex.showDetails ? "Hide RPE & notes" : "RPE & notes",
+    null,
+    () => {
+      ex.showDetails = !ex.showDetails;
+      card.classList.toggle("show-details", ex.showDetails);
+      detail.textContent = ex.showDetails ? "Hide RPE & notes" : "RPE & notes";
+      detail.setAttribute("aria-expanded", String(ex.showDetails));
+      saveDraft();
+    },
+  );
+  detail.setAttribute("aria-expanded", String(ex.showDetails));
+  const add = button(
+    "secondary button add-set",
+    "＋ Add set",
+    `Add set to exercise ${index + 1}`,
+    () => {
+      const prev = ex.sets.at(-1);
+      ex.sets.push(newSet({ weight_kg: prev?.weight_kg || "" }));
+      renderSets();
+      refresh();
+      table.lastElementChild.querySelector(".reps").focus();
+    },
+  );
+  add.hidden = !!editing;
+  options.append(add, detail);
+  const notesLabel = make("label", "exercise-notes-label", "Notes (optional)"),
+    notes = make("textarea", "exercise-notes");
+  notes.rows = 2;
+  notes.maxLength = 500;
+  notes.value = ex.notes;
+  notes.placeholder = "Technique, energy, or reminders";
+  notes.oninput = () => {
+    ex.notes = notes.value;
+    saveDraft();
+  };
+  notesLabel.append(notes);
+  card.classList.toggle("show-details", ex.showDetails);
+  renderSets();
+  card.append(
+    heading,
+    titleLabel,
+    status,
+    last,
+    setHeader,
+    table,
+    options,
+    notesLabel,
+  );
+  return card;
 }
+function renderWorkout() {
+  const d = currentDraft();
+  $("date").value = d.date;
+  $("session").value = d.session;
+  $("exercise-list").replaceChildren(...d.exercises.map(renderExercise));
+  $("log-heading").textContent = editing ? "Edit recorded set" : "Your workout";
+  $("submit-log").textContent = editing
+    ? "Update set"
+    : "Finish & save workout";
+  $("cancel-edit").hidden = !editing;
+  $("add-exercise").hidden = !!editing;
+  $("draft-status").hidden = !!editing;
+  $("log-help").textContent = editing
+    ? "Save the updated set to your history. Your unfinished workout draft stays unchanged."
+    : "Your draft saves automatically on this device. Finish to add all completed exercises to your training history. No upload needed.";
+  showLogError("");
+  if (!editing) saveDraft();
+}
+$("date").oninput = () => {
+  currentDraft().date = $("date").value;
+  showLogError("");
+  saveDraft();
+};
+$("session").oninput = () => {
+  currentDraft().session = $("session").value;
+  showLogError("");
+  saveDraft();
+};
+$("add-exercise").onclick = () => {
+  draft.exercises.push(newExercise());
+  renderWorkout();
+  $("exercise-list").lastElementChild.querySelector(".exercise-name").focus();
+};
 function editSet(row) {
-  editing = row;
-  $("log-heading").textContent = "Edit recorded set";
-  $("submit-log").textContent = "Update set";
-  $("cancel-edit").hidden = false;
-  $("date").value = row.date;
-  $("session").value = row.session;
-  $("exercise").value = row.exercise;
-  $("notes").value = row.notes;
-  $("sets").replaceChildren();
-  addSet(row);
+  editing = { row, draft: newDraft(row.date, row.session) };
+  editing.draft.exercises = [
+    newExercise({
+      name: row.exercise,
+      notes: row.notes,
+      showDetails: row.rpe != null || !!row.notes,
+      sets: [
+        newSet({
+          id: row.id,
+          weight_kg: String(row.weight_kg),
+          reps: String(row.reps),
+          rpe: row.rpe == null ? "" : String(row.rpe),
+        }),
+      ],
+    }),
+  ];
+  renderWorkout();
   location.hash = "log";
 }
-$("add-set").onclick = () => {
-  if (editing) {
-    notify("Save your edit before adding a new set.", true);
-    return;
-  }
-  const last = $("sets").lastElementChild;
-  addSet({
-    weight_kg: last?.querySelector(".weight").value,
-    reps: last?.querySelector(".reps").value,
-    rpe: last?.querySelector(".rpe").value,
-  });
-};
 $("cancel-edit").onclick = () => {
-  resetForm();
+  editing = null;
+  renderWorkout();
   location.hash = "history";
 };
 $("log-form").onsubmit = (e) => {
   e.preventDefault();
+  showLogError("");
   try {
-    const base = {
-      date: $("date").value,
-      session: $("session").value.trim() || "Workout",
-      exercise: $("exercise").value,
-      notes: $("notes").value,
+    const d = currentDraft();
+    const normal = {
+      ...d,
+      exercises: d.exercises.map((ex) => ({
+        ...ex,
+        sets: ex.sets.map((s) => ({
+          ...s,
+          weight_kg: normalizeNumeric(s.weight_kg),
+          reps: normalizeNumeric(s.reps),
+          rpe: normalizeNumeric(s.rpe),
+        })),
+      })),
     };
-    const existing = rows.filter((r) => groupKey(r) === groupKey(base));
-    const start = existing.length ? Math.max(...existing.map((r) => r.set)) : 0;
-    const additions = [...$("sets").children].map((r, i) =>
-      validate({
-        ...base,
-        id: editing?.id || uid(),
-        set: editing
-          ? groupKey(editing) === groupKey(base)
-            ? editing.set
-            : start + 1
-          : start + i + 1,
-        weight_kg: r.querySelector(".weight").value,
-        reps: r.querySelector(".reps").value,
-        rpe: r.querySelector(".rpe").value,
-      }),
-    );
-    const edit = !!editing;
-    commit([
-      ...rows.filter((r) => !editing || r.id !== editing.id),
-      ...additions,
-    ]);
-    resetForm();
+    const latest = readStore(localStorage);
+    const additions = draftRows(normal, latest);
+    const wasEdit = !!editing;
+    if (wasEdit && additions.length !== 1)
+      throw new Error("An edit must contain exactly one set.");
+    commit(mergeRows(latest, additions));
+    if (wasEdit) editing = null;
+    else {
+      draft = newDraft(dayISO());
+      draftOK = true;
+    }
+    renderWorkout();
     notify(
-      edit
+      wasEdit
         ? "Set updated."
-        : `${additions.length} set${additions.length === 1 ? "" : "s"} saved. Log your next exercise or view the dashboard.`,
+        : `Workout saved on this device: ${additions.length} set${additions.length === 1 ? "" : "s"}. No upload required.`,
     );
-    if (edit) location.hash = "history";
-    else $("exercise").focus();
-  } catch (e) {
-    notify(e.message, true);
+    location.hash = "history";
+  } catch (err) {
+    showLogError(err.message);
+    $("log-error").scrollIntoView({ block: "nearest" });
   }
 };
 function renderHistory() {
   const search = $("history-search").value.toLowerCase(),
-    all = sortRows(rows).filter((r) =>
-      `${r.date} ${r.session} ${r.exercise} ${r.notes}`
-        .toLowerCase()
-        .includes(search),
-    );
+    all = [...rows]
+      .sort(
+        (a, b) =>
+          b.date.localeCompare(a.date) || a.session.localeCompare(b.session),
+      )
+      .filter((r) =>
+        `${r.date} ${r.session} ${r.exercise} ${r.notes}`
+          .toLowerCase()
+          .includes(search),
+      );
   if (!all.length) {
     $("history-table").replaceChildren(
       empty(
@@ -456,55 +681,82 @@ function renderHistory() {
     );
     return;
   }
-  const wrap = make("div", "table-wrap"),
-    table = make("table"),
-    head = make("thead"),
-    header = make("tr"),
-    body = make("tbody");
-  [
-    "Date",
-    "Session",
-    "Exercise",
-    "Set",
-    "kg",
-    "Reps",
-    "RPE",
-    "Notes",
-    "Actions",
-  ].forEach((x) => header.append(make("th", "", x)));
-  head.append(header);
-  all.forEach((r) => {
-    const tr = make("tr");
-    [
-      r.date,
-      r.session,
-      r.exercise,
-      r.set,
-      fmt(r.weight_kg),
-      r.reps,
-      r.rpe ?? "—",
-      r.notes || "—",
-    ].forEach((x) => tr.append(make("td", "", String(x))));
-    const td = make("td"),
-      edit = make("button", "tiny", "Edit"),
-      del = make("button", "tiny danger", "Delete");
-    edit.onclick = () => editSet(r);
-    del.onclick = () => {
-      if (!confirm(`Delete ${r.exercise} set ${r.set} on ${r.date}?`)) return;
-      try {
-        commit(rows.filter((x) => x.id !== r.id));
-        notify("Set deleted.");
-      } catch (e) {
-        notify(e.message, true);
+  const workouts = new Map();
+  for (const r of all) {
+    const key = sessionKey(r);
+    if (!workouts.has(key)) workouts.set(key, []);
+    workouts.get(key).push(r);
+  }
+  const list = make("div", "history-list");
+  for (const sets of workouts.values()) {
+    const session = make("article", "history-session");
+    const h = make("div", "history-session-heading");
+    const label = make("div");
+    label.append(
+      make("strong", "", sets[0].session),
+      make("small", "", sets[0].date),
+    );
+    h.append(label, make("span", "badge", `${sets.length} sets`));
+    session.append(h);
+    const groups = new Map();
+    for (const r of sets) {
+      const k = exerciseKey(r.exercise);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(r);
+    }
+    for (const xs of groups.values()) {
+      const ex = make("section", "history-exercise");
+      const title = make("div", "history-exercise-heading");
+      title.append(
+        make("h3", "", xs[0].exercise),
+        make(
+          "small",
+          "",
+          `${fmt(xs.reduce((n, r) => n + volume(r), 0))} kg volume`,
+        ),
+      );
+      ex.append(title);
+      for (const r of [...xs].sort((a, b) => a.set - b.set)) {
+        const line = make("div", "history-set");
+        const values = make("div", "history-set-values");
+        values.append(
+          make("span", "set-num", String(r.set)),
+          make("strong", "", `${fmt(r.weight_kg)} kg`),
+          make("span", "history-reps", `${r.reps} reps`),
+          make("small", "history-rpe", r.rpe == null ? "" : `RPE ${r.rpe}`),
+        );
+        const actions = make("div", "history-set-actions");
+        const edit = button(
+          "tiny",
+          "Edit",
+          `Edit ${r.exercise} set ${r.set}`,
+          () => editSet(r),
+        );
+        const del = button(
+          "tiny danger",
+          "Delete",
+          `Delete ${r.exercise} set ${r.set}`,
+          () => {
+            if (!confirm(`Delete ${r.exercise} set ${r.set} on ${r.date}?`))
+              return;
+            try {
+              commit(readStore(localStorage).filter((x) => x.id !== r.id));
+              notify("Set deleted.");
+            } catch (e) {
+              notify(e.message, true);
+            }
+          },
+        );
+        actions.append(edit, del);
+        line.append(values, actions);
+        if (r.notes) line.append(make("small", "history-note", r.notes));
+        ex.append(line);
       }
-    };
-    td.append(edit, del);
-    tr.append(td);
-    body.append(tr);
-  });
-  table.append(head, body);
-  wrap.append(table);
-  $("history-table").replaceChildren(wrap);
+      session.append(ex);
+    }
+    list.append(session);
+  }
+  $("history-table").replaceChildren(list);
 }
 function renderStatus() {
   const text = make(
@@ -580,6 +832,16 @@ async function importFile(e, kind) {
 }
 $("xlsx-import").onchange = (e) => importFile(e, "xlsx");
 $("json-import").onchange = (e) => importFile(e, "json");
-resetForm(false);
 renderAll();
+renderWorkout();
 show();
+window.addEventListener("storage", (event) => {
+  if (event.key === "ironlog.v1") {
+    try {
+      rows = readStore(localStorage);
+      renderAll();
+    } catch (e) {
+      notify("Could not refresh local data.", true);
+    }
+  }
+});
