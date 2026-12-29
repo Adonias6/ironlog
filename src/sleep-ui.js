@@ -86,6 +86,27 @@ export function mountSleepTracker(root, {onSave, onDelete, onError = () => {}}) 
     fields.date.disabled=busy||editing!==null;
     for(const name of ["bedtime","wakeTime","quality","notes","headache","severity"]) fields[name].disabled=busy;
   }
+  // The bottom nav can grow with text size, locale and the iOS safe area.
+  // Release the sticky bar as Notes enters its path. The normal form order
+  // then puts Save below the textarea, without blocking taps or the caret.
+  const actions=q(".sleep-actions"), notes=fields.notes.parentElement;
+  const nav=document.querySelector(".sidebar");
+  const phone=window.matchMedia("(max-width:700px)");
+  function placeActions(){
+    if(!phone.matches || !nav || !form.offsetWidth){
+      actions.classList.remove("in-flow");
+      return;
+    }
+    const navTop=nav.getBoundingClientRect().top;
+    const bounds=notes.getBoundingClientRect();
+    const bottom=navTop-4;
+    actions.style.setProperty("--nav-clearance", (window.innerHeight-bottom)+"px");
+    actions.classList.toggle("in-flow", bounds.top < bottom && bounds.bottom > bottom-actions.offsetHeight);
+  }
+  const sizes=new ResizeObserver(placeActions);
+  for(const element of [form,actions,nav,notes]) if(element) sizes.observe(element);
+  window.addEventListener("scroll",placeActions,{passive:true});
+  window.addEventListener("resize",placeActions);
   let touched=false;
   function suggestTimes(){
     if (editing || touched) return;
@@ -179,6 +200,10 @@ export function mountSleepTracker(root, {onSave, onDelete, onError = () => {}}) 
       fields.date.max=localDate();
     },
     reset,
-    destroy(){disposed=true;form.removeEventListener("input",showDuration);form.removeEventListener("submit",save);cancel.removeEventListener("click",reset);root.replaceChildren();}
+    destroy(){
+      sizes.disconnect();
+      window.removeEventListener("scroll",placeActions);
+      window.removeEventListener("resize",placeActions);
+      disposed=true;form.removeEventListener("input",showDuration);form.removeEventListener("submit",save);cancel.removeEventListener("click",reset);root.replaceChildren();}
   };
 }
