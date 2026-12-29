@@ -32,6 +32,7 @@ export function readDraft(storage) {
     throw new Error("Unrecognized saved draft.");
   return {
     version: 1,
+    ...(data.fromTemplate === true ? {fromTemplate:true} : {}),
     date: text(data.date, 10),
     session: text(data.session, 80),
     exercises: data.exercises.map((ex) =>
