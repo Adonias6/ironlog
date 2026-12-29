@@ -1,14 +1,5 @@
 import { firebaseConfig } from "./cloud-config.js";
-import {
-  acceptServer,
-  accountKey,
-  confirmWrites,
-  emptyState,
-  loadAccount,
-  persistAccount,
-  queueChanges,
-  visibleRows,
-} from "./sync-model.js";
+import { workoutSyncModel } from "./sync-model.js?v=1.3.0";
 
 // A server-acknowledged state is required before accepting a new account. No
 // credential, email whitelist, or service-account secret is shipped to the app.
@@ -18,11 +9,13 @@ export class CloudSync {
     guestRows,
     onRows,
     onStatus,
+    model = workoutSyncModel,
+    collectionName = "sets",
     sdkLoader = () => import("./vendor/firebase.bundle.js"),
   }) {
-    Object.assign(this, { storage, guestRows, onRows, onStatus, sdkLoader });
+    Object.assign(this, { storage, guestRows, onRows, onStatus, sdkLoader, model, collectionName });
     this.user = null;
-    this.state = emptyState();
+    this.state = this.model.emptyState();
     this.ready = false;
     this.active = false;
     this.flushRunning = false;
@@ -84,14 +77,21 @@ export class CloudSync {
   }
   async logout() {
     if (!this.ready || !this.user) return;
-    this.state = loadAccount(this.storage, this.user.uid);
+    this.checkLogout();
+    const accountId = this.user.uid;
+    await this.sdk.signOut(this.auth);
+    this.clearCache(accountId);
+  }
+  checkLogout() {
+    if (!this.user) return;
+    this.state = this.model.loadAccount(this.storage, this.user.uid);
     if (this.state.pending.length)
       throw new Error(
         "Unsynced changes are saved on this browser. Reconnect and wait for sync before signing out.",
       );
-    const accountId = this.user.uid;
-    await this.sdk.signOut(this.auth);
-    this.storage.removeItem?.(accountKey(accountId));
+  }
+  clearCache(accountId) {
+    this.storage.removeItem?.(this.model.accountKey(accountId));
   }
   onAuth(user) {
     this.generation++;
@@ -103,14 +103,14 @@ export class CloudSync {
     this.initialSnapshot = false;
     this.flushRunning = false;
     this.error = null;
-    this.state = emptyState();
+    this.state = this.model.emptyState();
     if (!user) {
       this.onRows(this.guestRows(), { active: false });
       this.status("Sign in to sync your phone and PC", "local");
       return;
     }
     try {
-      this.state = loadAccount(this.storage, user.uid);
+      this.state = this.model.loadAccount(this.storage, user.uid);
     } catch (e) {
       this.status(
         "Cloud cache could not be opened. Existing data kept.",
@@ -120,10 +120,10 @@ export class CloudSync {
     }
     if (this.state.authorized) {
       this.active = true;
-      this.onRows(visibleRows(this.state), { active: true });
+      this.onRows(this.model.visibleRows(this.state), { active: true });
     }
-    this.status("Connecting to your private training history…");
-    const col = this.sdk.collection(this.db, "users", user.uid, "sets");
+    this.status("Connecting to your private history…");
+    const col = this.sdk.collection(this.db, "users", user.uid, this.collectionName);
     this.unsubscribe = this.sdk.onSnapshot(
       col,
       { includeMetadataChanges: true },
@@ -135,17 +135,17 @@ export class CloudSync {
         )
           return;
         try {
-          const latest = loadAccount(this.storage, user.uid);
-          this.state = acceptServer(
+          const latest = this.model.loadAccount(this.storage, user.uid);
+          this.state = this.model.acceptServer(
             latest,
             snap.docs.map((d) => d.data()),
             this.initialSnapshot ? [] : this.guestRows(),
           );
-          persistAccount(this.storage, user.uid, this.state);
+          this.model.persistAccount(this.storage, user.uid, this.state);
           this.initialSnapshot = true;
           this.active = true;
           this.error = null;
-          this.onRows(visibleRows(this.state), { active: true });
+          this.onRows(this.model.visibleRows(this.state), { active: true });
           this.reportSync();
           this.flush(gen);
         } catch (e) {
@@ -184,24 +184,24 @@ export class CloudSync {
   }
   currentRows() {
     if (!this.active || !this.user) return this.guestRows();
-    this.state = loadAccount(this.storage, this.user.uid);
-    return visibleRows(this.state);
+    this.state = this.model.loadAccount(this.storage, this.user.uid);
+    return this.model.visibleRows(this.state);
   }
   commit(next) {
     if (!this.active || !this.user) return false;
-    const latest = loadAccount(this.storage, this.user.uid);
-    this.state = queueChanges(latest, next);
-    persistAccount(this.storage, this.user.uid, this.state);
-    this.onRows(visibleRows(this.state), { active: true });
+    const latest = this.model.loadAccount(this.storage, this.user.uid);
+    this.state = this.model.queueChanges(latest, next);
+    this.model.persistAccount(this.storage, this.user.uid, this.state);
+    this.onRows(this.model.visibleRows(this.state), { active: true });
     this.reportSync();
     this.flush(this.generation);
     return true;
   }
   refreshFromStorage(event) {
-    if (this.active && this.user && event.key === accountKey(this.user.uid)) {
+    if (this.active && this.user && event.key === this.model.accountKey(this.user.uid)) {
       try {
-        this.state = loadAccount(this.storage, this.user.uid);
-        this.onRows(visibleRows(this.state), { active: true });
+        this.state = this.model.loadAccount(this.storage, this.user.uid);
+        this.onRows(this.model.visibleRows(this.state), { active: true });
         this.reportSync();
         this.flush(this.generation);
       } catch (e) {
@@ -223,7 +223,7 @@ export class CloudSync {
     const user = this.user;
     try {
       while (gen === this.generation) {
-        let latest = loadAccount(this.storage, user.uid);
+        let latest = this.model.loadAccount(this.storage, user.uid);
         const sent = latest.pending.slice(0, 100);
         if (!sent.length) break;
         const baseline = new Map(
@@ -235,17 +235,17 @@ export class CloudSync {
             this.db,
             "users",
             user.uid,
-            "sets",
+            this.collectionName,
             encodeURIComponent(item.id),
           );
           batch.set(ref, { ...item, updatedAt: this.sdk.serverTimestamp() });
         }
         await batch.commit();
         if (gen !== this.generation) return;
-        latest = loadAccount(this.storage, user.uid);
-        this.state = confirmWrites(latest, sent, baseline);
-        persistAccount(this.storage, user.uid, this.state);
-        this.onRows(visibleRows(this.state), { active: true });
+        latest = this.model.loadAccount(this.storage, user.uid);
+        this.state = this.model.confirmWrites(latest, sent, baseline);
+        this.model.persistAccount(this.storage, user.uid, this.state);
+        this.onRows(this.model.visibleRows(this.state), { active: true });
         this.reportSync();
       }
     } catch (e) {

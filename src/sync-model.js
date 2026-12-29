@@ -1,5 +1,5 @@
 import { normalizeRows, uid, validate } from "./model.js";
-export const accountKey = (id) => `ironlog.cloud.v1.${id}`;
+
 export const emptyState = () => ({
   version: 1,
   authorized: false,
@@ -13,6 +13,8 @@ export const wrapper = (id, row) => ({
   op: uid(),
 });
 const mapRecords = (items) => new Map(items.map((item) => [item.id, item]));
+export function createSyncModel({normalizeRows, validate, keyPrefix}) {
+const accountKey = id => `${keyPrefix}.${id}`;
 function cleanRecord(record) {
   if (
     !record ||
@@ -26,7 +28,7 @@ function cleanRecord(record) {
     throw new Error("Mismatched synced record ID.");
   return { id: record.id, op: record.op, deleted: record.deleted, row };
 }
-export function loadAccount(storage, id) {
+function loadAccount(storage, id) {
   const encoded = storage.getItem(accountKey(id));
   if (!encoded) return emptyState();
   const raw = JSON.parse(encoded);
@@ -43,16 +45,16 @@ export function loadAccount(storage, id) {
     pending: raw.pending.map(cleanRecord),
   };
 }
-export function persistAccount(storage, id, state) {
+function persistAccount(storage, id, state) {
   storage.setItem(accountKey(id), JSON.stringify(state));
 }
-export function visibleRows(state) {
+function visibleRows(state) {
   const all = mapRecords(state.remote);
   for (const op of state.pending) all.set(op.id, op);
   return [...all.values()].filter((r) => !r.deleted).map((r) => r.row);
 }
 // Queue only the sets actually changed; never overwrite another device's entire log.
-export function queueChanges(state, nextRows) {
+function queueChanges(state, nextRows) {
   const before = new Map(visibleRows(state).map((r) => [r.id, r])),
     after = new Map(normalizeRows(nextRows).map((r) => [r.id, r])),
     pending = mapRecords(state.pending);
@@ -69,7 +71,7 @@ export function queueChanges(state, nextRows) {
   return { ...state, pending: [...pending.values()] };
 }
 // Tombstones stop migration from resurrecting an old deleted set.
-export function acceptServer(state, records, guestRows = []) {
+function acceptServer(state, records, guestRows = []) {
   const remote = records.map(cleanRecord),
     known = mapRecords(remote),
     pending = mapRecords(state.pending);
@@ -79,7 +81,7 @@ export function acceptServer(state, records, guestRows = []) {
   }
   return { ...state, authorized: true, remote, pending: [...pending.values()] };
 }
-export function confirmWrites(state, sent, baseline = null) {
+function confirmWrites(state, sent, baseline = null) {
   const pending = mapRecords(state.pending),
     remote = mapRecords(state.remote);
   for (const record of sent) {
@@ -99,3 +101,8 @@ export function confirmWrites(state, sent, baseline = null) {
     pending: [...pending.values()],
   };
 }
+
+return {accountKey,loadAccount,persistAccount,visibleRows,queueChanges,acceptServer,confirmWrites,emptyState};
+}
+export const workoutSyncModel = createSyncModel({normalizeRows,validate,keyPrefix:"ironlog.cloud.v1"});
+export const {accountKey,loadAccount,persistAccount,visibleRows,queueChanges,acceptServer,confirmWrites} = workoutSyncModel;
