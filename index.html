@@ -1,7 +1,243 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#10151e"><title>IRONLOG | Training dashboard</title><link rel="stylesheet" href="./src/style.css"></head>
-<body><div class="shell"><aside class="sidebar"><a href="#dashboard" class="brand"><div class="brand-icon">I<span></span></div><div>IRONLOG<small>TRAINING SYSTEM</small></div></a><p class="nav-label">WORKSPACE</p><nav aria-label="Main navigation"><a href="#dashboard" data-page="dashboard" class="nav-link active"><span>▦</span> Dashboard</a><a href="#log" data-page="log" class="nav-link"><span>＋</span> Log workout</a><a href="#history" data-page="history" class="nav-link"><span>≡</span> Training history</a><a href="#data" data-page="data" class="nav-link"><span>⇄</span> Data & Excel</a></nav><div class="sidebar-bottom"><span class="dot"></span> Local storage active<small>Your data stays on this device.</small></div></aside><main><header><div><div class="eyebrow" id="page-kicker">TRAINING / OVERVIEW</div><h1 id="page-title">Your training, in focus.</h1><p id="page-subtitle">Track the work. See the progress.</p></div><a class="button primary" href="#log">＋ Log workout</a></header><div id="notice" role="status" aria-live="polite" hidden></div>
-<section id="dashboard" class="page"><div class="section-heading"><h2>Training overview</h2><label class="inline-label">Period <select id="period"><option value="30">Last 30 days</option><option value="7">Last 7 days</option><option value="90">Last 90 days</option><option value="all">All time</option></select></label></div><div class="stats" id="stats"></div><div class="dashboard-grid"><article class="card progress-card"><div class="section-heading"><div><div class="eyebrow">PERFORMANCE</div><h2>Strength progression</h2></div><span class="badge">kg</span></div><div class="chart-controls"><label>Exercise<select id="chart-exercise"></select></label><label>Metric<select id="chart-metric"><option value="e1rm">Estimated 1RM</option><option value="max">Max weight</option><option value="volume">Volume</option></select></label></div><div id="strength-chart" class="chart"></div><p class="footnote" id="chart-caption">Estimated 1RM uses the Epley formula.</p></article><article class="card"><div class="section-heading"><div><div class="eyebrow">CONSISTENCY</div><h2>Weekly volume</h2></div></div><div id="volume-chart" class="chart"></div><p class="footnote">Total kg × reps per week.</p></article></div><article class="card"><div class="section-heading"><div><div class="eyebrow">MILESTONES</div><h2>Personal records</h2></div><span class="badge">ALL TIME</span></div><div id="records"></div></article></section>
-<section id="log" class="page" hidden><article class="card log-card"><div class="section-heading"><div><div class="eyebrow">WORKOUT / NEW ENTRY</div><h2 id="log-heading">Log your lifts</h2></div><span class="badge">KG</span></div><form id="log-form"><div class="form-grid"><label>Workout date<input required type="date" id="date"></label><label>Session name<input id="session" placeholder="e.g. Push A" maxlength="80"></label><label>Exercise<input required id="exercise" list="exercises" placeholder="e.g. Bench Press" maxlength="100"><datalist id="exercises"></datalist></label></div><div class="set-header"><span>SET</span><span>WEIGHT (kg)</span><span>REPS</span><span>RPE (optional)</span><span></span></div><div id="sets"></div><button type="button" class="secondary button" id="add-set">＋ Add set</button><label class="notes-label">Notes (optional)<textarea id="notes" rows="3" placeholder="Technique, energy, or anything worth remembering" maxlength="500"></textarea></label><div class="actions"><button class="primary button" type="submit" id="submit-log">Save sets</button><button type="button" class="secondary button" id="cancel-edit" hidden>Cancel edit</button></div><p class="footnote">Log one exercise at a time; use the same date and session name to group lifts into a workout.</p></form></article></section>
-<section id="history" class="page" hidden><article class="card"><div class="section-heading"><div><div class="eyebrow">RAW LOG</div><h2>All recorded sets</h2></div><div class="inline-label"><label>Search <input id="history-search" type="search" placeholder="Exercise or session"></label></div></div><div id="history-table"></div></article></section>
-<section id="data" class="page" hidden><article class="card"><div class="eyebrow">YOUR DATA / YOUR CONTROL</div><h2>Excel workbook</h2><p class="muted">Export every logged set to a real .xlsx file. Keep it separately from GitHub and open it in Excel. Import that workbook again to restore or add data from another device.</p><div class="actions"><button id="xlsx-export" class="primary button">↓ Export Excel (.xlsx)</button><label class="button secondary file-label">↑ Import Excel (.xlsx)<input type="file" id="xlsx-import" accept=".xlsx"></label></div><p class="footnote">Import merges by stable set ID and updates matching rows. It does not erase unrelated browser records. Use the Raw Sets sheet and keep the headers.</p></article><article class="card"><h2>Backup & restore</h2><p class="muted">Your records are saved in this browser on this device. Download a backup before clearing site data or switching browsers.</p><div class="actions"><button id="json-export" class="secondary button">Download JSON backup</button><label class="button secondary file-label">Import JSON backup<input type="file" id="json-import" accept=".json"></label></div></article><article class="card"><h2>Storage status</h2><div id="storage-status"></div><p class="footnote">No login, no analytics, no server-side personal data. GitHub only hosts code; Excel exports remain on your device unless you choose to share them.</p></article></section><footer>IRONLOG <span>•</span> BUILT FOR THE WORK</footer></main></div><script type="module" src="./src/app.js"></script></body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#10151e" />
+    <title>IRONLOG | Training dashboard</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <a href="#dashboard" class="brand"
+          ><div class="brand-icon">I<span></span></div>
+          <div>IRONLOG<small>TRAINING SYSTEM</small></div></a
+        >
+        <p class="nav-label">WORKSPACE</p>
+        <nav aria-label="Main navigation">
+          <a href="#dashboard" data-page="dashboard" class="nav-link active"
+            ><span>▦</span> Dashboard</a
+          ><a href="#log" data-page="log" class="nav-link"
+            ><span>＋</span> Log workout</a
+          ><a href="#history" data-page="history" class="nav-link"
+            ><span>≡</span> Training history</a
+          ><a href="#data" data-page="data" class="nav-link"
+            ><span>⇄</span> Data & Excel</a
+          >
+        </nav>
+        <div class="sidebar-bottom">
+          <span class="dot"></span> Local storage active<small
+            >Your data stays on this device.</small
+          >
+        </div>
+      </aside>
+      <main>
+        <header>
+          <div>
+            <div class="eyebrow" id="page-kicker">TRAINING / OVERVIEW</div>
+            <h1 id="page-title">Your training, in focus.</h1>
+            <p id="page-subtitle">Track the work. See the progress.</p>
+          </div>
+          <a class="button primary" href="#log">＋ Log workout</a>
+        </header>
+        <div id="notice" role="status" aria-live="polite" hidden></div>
+        <section id="dashboard" class="page">
+          <div class="section-heading">
+            <h2>Training overview</h2>
+            <label class="inline-label"
+              >Period
+              <select id="period">
+                <option value="30">Last 30 days</option>
+                <option value="7">Last 7 days</option>
+                <option value="90">Last 90 days</option>
+                <option value="all">All time</option>
+              </select></label
+            >
+          </div>
+          <div class="stats" id="stats"></div>
+          <div class="dashboard-grid">
+            <article class="card progress-card">
+              <div class="section-heading">
+                <div>
+                  <div class="eyebrow">PERFORMANCE</div>
+                  <h2>Strength progression</h2>
+                </div>
+                <span class="badge">kg</span>
+              </div>
+              <div class="chart-controls">
+                <label>Exercise<select id="chart-exercise"></select></label
+                ><label
+                  >Metric<select id="chart-metric">
+                    <option value="e1rm">Estimated 1RM</option>
+                    <option value="max">Max weight</option>
+                    <option value="volume">Volume</option>
+                  </select></label
+                >
+              </div>
+              <div id="strength-chart" class="chart"></div>
+              <p class="footnote" id="chart-caption">
+                Estimated 1RM uses the Epley formula.
+              </p>
+            </article>
+            <article class="card">
+              <div class="section-heading">
+                <div>
+                  <div class="eyebrow">CONSISTENCY</div>
+                  <h2>Weekly volume</h2>
+                </div>
+              </div>
+              <div id="volume-chart" class="chart"></div>
+              <p class="footnote">Total kg × reps per week.</p>
+            </article>
+          </div>
+          <article class="card">
+            <div class="section-heading">
+              <div>
+                <div class="eyebrow">MILESTONES</div>
+                <h2>Personal records</h2>
+              </div>
+              <span class="badge">ALL TIME</span>
+            </div>
+            <div id="records"></div>
+          </article>
+        </section>
+        <section id="log" class="page" hidden>
+          <article class="card log-card">
+            <div class="section-heading">
+              <div>
+                <div class="eyebrow">WORKOUT / NEW ENTRY</div>
+                <h2 id="log-heading">Log your lifts</h2>
+              </div>
+              <span class="badge">KG</span>
+            </div>
+            <form id="log-form">
+              <div class="form-grid">
+                <label
+                  >Workout date<input required type="date" id="date" /></label
+                ><label
+                  >Session name<input
+                    id="session"
+                    placeholder="e.g. Push A"
+                    maxlength="80" /></label
+                ><label
+                  >Exercise<input
+                    required
+                    id="exercise"
+                    list="exercises"
+                    placeholder="e.g. Bench Press"
+                    maxlength="100" /><datalist id="exercises"></datalist
+                ></label>
+              </div>
+              <div class="set-header">
+                <span>SET</span><span>WEIGHT (kg)</span><span>REPS</span
+                ><span>RPE (optional)</span><span></span>
+              </div>
+              <div id="sets"></div>
+              <button type="button" class="secondary button" id="add-set">
+                ＋ Add set</button
+              ><label class="notes-label"
+                >Notes (optional)<textarea
+                  id="notes"
+                  rows="3"
+                  placeholder="Technique, energy, or anything worth remembering"
+                  maxlength="500"
+                ></textarea>
+              </label>
+              <div class="actions">
+                <button class="primary button" type="submit" id="submit-log">
+                  Save sets</button
+                ><button
+                  type="button"
+                  class="secondary button"
+                  id="cancel-edit"
+                  hidden
+                >
+                  Cancel edit
+                </button>
+              </div>
+              <p class="footnote">
+                Log one exercise at a time; use the same date and session name
+                to group lifts into a workout.
+              </p>
+            </form>
+          </article>
+        </section>
+        <section id="history" class="page" hidden>
+          <article class="card">
+            <div class="section-heading">
+              <div>
+                <div class="eyebrow">RAW LOG</div>
+                <h2>All recorded sets</h2>
+              </div>
+              <div class="inline-label">
+                <label
+                  >Search
+                  <input
+                    id="history-search"
+                    type="search"
+                    placeholder="Exercise or session"
+                /></label>
+              </div>
+            </div>
+            <div id="history-table"></div>
+          </article>
+        </section>
+        <section id="data" class="page" hidden>
+          <article class="card">
+            <div class="eyebrow">YOUR DATA / YOUR CONTROL</div>
+            <h2>Excel workbook</h2>
+            <p class="muted">
+              Export every logged set to a real .xlsx file. Keep it separately
+              from GitHub and open it in Excel. Import that workbook again to
+              restore or add data from another device.
+            </p>
+            <div class="actions">
+              <button id="xlsx-export" class="primary button">
+                ↓ Export Excel (.xlsx)</button
+              ><label class="button secondary file-label"
+                >↑ Import Excel (.xlsx)<input
+                  type="file"
+                  id="xlsx-import"
+                  accept=".xlsx"
+              /></label>
+            </div>
+            <p class="footnote">
+              Import merges by stable set ID and updates matching rows. It does
+              not erase unrelated browser records. Use the Raw Sets sheet and
+              keep the headers.
+            </p>
+          </article>
+          <article class="card">
+            <h2>Backup & restore</h2>
+            <p class="muted">
+              Your records are saved in this browser on this device. Download a
+              backup before clearing site data or switching browsers.
+            </p>
+            <div class="actions">
+              <button id="json-export" class="secondary button">
+                Download JSON backup</button
+              ><label class="button secondary file-label"
+                >Import JSON backup<input
+                  type="file"
+                  id="json-import"
+                  accept=".json"
+              /></label>
+            </div>
+          </article>
+          <article class="card">
+            <h2>Storage status</h2>
+            <div id="storage-status"></div>
+            <p class="footnote">
+              No login, no analytics, no server-side personal data. GitHub only
+              hosts code; Excel exports remain on your device unless you choose
+              to share them.
+            </p>
+          </article>
+        </section>
+        <footer>IRONLOG <span>•</span> BUILT FOR THE WORK</footer>
+      </main>
+    </div>
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>
