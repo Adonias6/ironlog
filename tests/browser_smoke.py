@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     for w,h in [(320,568),(360,800),(390,844),(430,932),(480,900)]:
         browser=launch()
         context=browser.new_context(viewport={'width':w,'height':h},device_scale_factor=2,is_mobile=True,has_touch=True,accept_downloads=True)
-        page=context.new_page();page.on('pageerror',lambda e: errors.append(str(e)));page.on('dialog',lambda dialog:dialog.accept())
+        context.add_init_script("window.__IRONLOG_TEST_LOCAL_ONLY__=true");page=context.new_page();page.on('pageerror',lambda e: errors.append(str(e)));page.on('dialog',lambda dialog:dialog.accept())
         page.goto(url); page.get_by_text('No training data yet').first.wait_for(); check_width(page,'dashboard '+str(w))
         nav(page,'log');check_width(page,'log '+str(w));page.locator('#date').fill(date.today().isoformat());page.locator('#session').fill('Push A')
         page.get_by_label('Exercise 1 name',exact=True).fill('Incline Bench Press');page.get_by_label('Exercise 1, set 1 weight kg',exact=True).fill('60');page.get_by_label('Exercise 1, set 1 reps',exact=True).fill('8');
@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         page.locator('.exercise-card').nth(1).get_by_role('button',name='RPE & notes').click();page.get_by_label('Exercise 2, set 1 RPE',exact=True).fill('8,5');page.locator('.exercise-notes').nth(1).fill('Controlled tempo');check_width(page,'RPE '+str(w));assert '3 sets ready' in page.locator('#draft-status').inner_text();
         # Draft persists across navigation, reload and browser tab close. No forced download.
         nav(page,'dashboard');nav(page,'log');page.reload();assert page.get_by_label('Exercise 2, set 1 weight kg',exact=True).input_value()=='6,25';assert page.locator('.exercise-card').count()==2
-        page.close();page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept());page.goto(url+'#log');assert page.get_by_label('Exercise 1, set 2 reps',exact=True).input_value()=='5';assert 'Controlled tempo'==page.locator('.exercise-notes').nth(1).input_value();
+        page.close();context.add_init_script("window.__IRONLOG_TEST_LOCAL_ONLY__=true");page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept());page.goto(url+'#log');assert page.get_by_label('Exercise 1, set 2 reps',exact=True).input_value()=='5';assert 'Controlled tempo'==page.locator('.exercise-notes').nth(1).input_value();
         # Incomplete row is blocked, but remains saved as draft.
         page.get_by_label('Add set to exercise 2').click();page.get_by_label('Exercise 2, set 2 weight kg',exact=True).fill('7,5');page.locator('#submit-log').click();assert 'set 2' in page.locator('#log-error').inner_text();page.get_by_label('Remove exercise 2 set 2').click();
         if w==390: page.screenshot(path='/tmp/ironlog-mobile-log.png',full_page=True)
@@ -53,7 +53,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         print(f'PASS {w}×{h}: grouped input, decimal comma, no overflow, draft recovery, save/reload, edit, XLSX round trip',flush=True)
         browser.close()
     browser=launch()
-    desktop=browser.new_context(viewport={'width':1280,'height':900});page=desktop.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.goto(url);
+    desktop=browser.new_context(viewport={'width':1280,'height':900});desktop.add_init_script('window.__IRONLOG_TEST_LOCAL_ONLY__=true');page=desktop.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.goto(url);
     page.evaluate('''() => localStorage.setItem('ironlog.v1', JSON.stringify({version:1, rows:[{id:'legacy',date:'2026-12-29',session:'Legacy workout',exercise:'Squat',set:1,weight_kg:125,reps:5,rpe:null,notes:''}]}))''');page.reload();nav(page,'history');assert 'Legacy workout' in page.locator('#history-table').inner_text();nav(page,'dashboard');page.locator('#period').select_option('all');assert '625' in page.locator('#stats').inner_text();print('PASS desktop: existing v1 records remain readable after update',flush=True)
     assert not errors,errors;browser.close()
 server.shutdown()

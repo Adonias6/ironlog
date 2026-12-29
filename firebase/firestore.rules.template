@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email == 'OWNER_EMAIL_REPLACE_BEFORE_DEPLOY';
+    }
+    function validRow(row, id) {
+      return row is map && row.keys().hasOnly(['id','date','session','exercise','set','weight_kg','reps','rpe','notes'])
+        && row.id == id && row.date is string && row.date.size() == 10
+        && row.session is string && row.session.size() <= 80
+        && row.exercise is string && row.exercise.size() > 0 && row.exercise.size() <= 100
+        && row.set is int && row.set >= 1 && row.set <= 10000
+        && row.weight_kg is number && row.weight_kg >= 0 && row.weight_kg <= 10000
+        && row.reps is int && row.reps >= 1 && row.reps <= 1000
+        && (row.rpe == null || (row.rpe is number && row.rpe >= 1 && row.rpe <= 10))
+        && row.notes is string && row.notes.size() <= 500;
+    }
+    function validRecord() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['id','deleted','row','op','updatedAt'])
+        && d.id is string && d.id.size() > 0 && d.id.size() <= 150
+        && d.deleted is bool && d.op is string && d.op.size() <= 150
+        && d.updatedAt == request.time
+        && ((d.deleted && d.row == null) || (!d.deleted && validRow(d.row,d.id)));
+    }
+    match /users/{uid}/sets/{setId} {
+      allow read: if owner(uid);
+      allow create, update: if owner(uid) && validRecord();
+      allow delete: if false;
+    }
+  }
+}

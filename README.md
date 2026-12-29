@@ -1,6 +1,6 @@
 # IRONLOG — personal workout tracker
 
-A mobile-friendly, static browser app for tracking workouts in kilograms, showing training data, and keeping a separate Excel workbook. No framework, external dependencies, API keys, or backend. Your logs are **local to your browser**, not uploaded to GitHub. Export regularly and keep the workbook in a private folder.
+A mobile-friendly, static browser app for tracking workouts in kilograms, showing training data, and keeping a separate Excel workbook. Static GitHub Pages frontend with Firebase Authentication and Cloud Firestore for private cross-device history. The signed-out app works locally. Real logs are never uploaded to GitHub. No analytics or paid services.
 
 ## Run locally
 
@@ -8,12 +8,22 @@ From the repository folder run `python -m http.server 8000` and open `http://loc
 
 ## Use the app
 
+Sign in with the authorized Google account on your phone and PC. Existing local history merges without overwriting already-synced rows; completed workouts sync automatically. Check the sync status before switching devices. Drafts remain local until finished.
+
 1. Log workout: enter a date and session, then add exercise sections. Each section has separate weight (kg), reps and optional RPE/notes. Every input auto-saves locally as an unfinished draft; close/reopen the site to continue. Tap **Finish & save workout** once to record all completed exercises in history, then start a new session.
 2. Dashboard: choose a date window and exercise; see estimated 1RM (Epley, except single reps use actual weight), max weight, volume and personal records. These are training metrics, not predictions of safe lifting loads.
 3. History: workouts are grouped by session and exercise. Filter, edit or delete individual recorded sets. Updating a saved set does not erase the active draft.
 4. Data & Excel: export a real Excel `.xlsx` file; it contains the `Raw Sets` worksheet. Import the same format to merge records or restore after switching browser/device. JSON backup is also available.
 
-GitHub Pages is static hosting; it cannot continuously update a local workbook in the background. The browser auto-saves unfinished input and completed workouts locally. Excel is only an optional backup or export; no file upload is needed to continue using the same browser. Import is explicit and merges by stable `id` (it does not delete records absent from a workbook). There is no cross-device automatic synchronization. Use the same non-private browser on your phone; clearing site storage can erase local records, so optionally export a backup periodically. Anyone else who opens the public URL gets separate local data. Excel is data only and not published on GitHub.
+Firebase stores each set separately in an account-scoped collection. A persistent local outbox queues edits while offline and retries upon reconnection. Deleted sets receive tombstones, preventing a stale device from restoring them on import. Changes to different set IDs merge; simultaneous changes to the same set use last server write. Excel remains an optional manual export, not a sync mechanism. Signed-out data stays in the device browser. Signing out hides the account's synced records and does not erase the cloud copy. Use your own trusted device.
+
+## Firebase setup and security
+
+This app is deployed on Firebase's Spark plan. The Firestore database is in European multi-region `eur3`. Google sign-in is restricted at the data layer to the verified owner account, using Firestore rules at `/users/{uid}/sets/{setId}`. The actual owner email must only be configured privately in Firebase's rules console, never in the public repo.
+
+The `firebase/firestore.rules.template` file documents the server rules. Replace the placeholder privately before deployment; the template by itself grants access to nobody. Authentication must be configured for Google and the hosting domain authorized in Firebase settings. The public Firebase SDK configuration identifies the project and is not an administrator credential; rules enforce authorization independently. Do not put service-account keys, credentials, or personal training data into Git.
+
+Rebuild the vendored SDK with `npm ci && npm run build:cloud`; the bundle and its license notices are checked in so GitHub Pages can serve it without a build pipeline.
 
 ## Data schema, version 1
 
@@ -26,8 +36,12 @@ One set per row. Fields: `id` (stable unique text), `date` (YYYY-MM-DD, local), 
 - `src/model.js` — versioned data shape, validation, storage, aggregation.
 - `src/draft.js` — persistent multi-exercise draft and idempotent workout completion.
 - `src/xlsx.js` — independent OOXML workbook import/export.
+- `src/sync-model.js` — account-specific cache, durable pending operations, conflict merging.
+- `src/cloud.js` — Firebase Authentication, real-time database listener and offline retry.
+- `src/cloud-config.js` / `src/cloud-sdk-entry.js` — browser SDK setup and bundle entry.
+- `firebase/firestore.rules.template` — deny-by-default owner-only server rule template.
 - `src/app.js` — UI events, charts, editing and data operations.
-- `tests/model.test.js` / `tests/draft.test.js` — model, metrics, and draft unit tests.
+- `tests/model.test.js`, `tests/draft.test.js`, `tests/sync-model.test.js`, `tests/cloud.test.js` — model, metrics, drafts, conflict handling and simulated cross-device sync unit tests.
 - `tests/browser_smoke.py` — phone viewport, local persistence, history editing, Excel import/export and v1 compatibility regression tests.
 
 Test with `npm test` (Node 20+; no install required). For browser regression tests install Python Playwright, openpyxl, and a Chromium browser (`python -m playwright install chromium`), then run `python tests/browser_smoke.py`. Set `IRONLOG_CHROMIUM_PATH` to an existing Chromium executable if needed.
