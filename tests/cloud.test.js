@@ -184,10 +184,16 @@ test("whole-workout deletion syncs every set tombstone and keeps other workouts 
   const {removeWorkout,sessionKey}=await import("../src/model.js");
   const server=fakeServer(), phone=browser(server), pc=browser(server);
   const a=row("set-a"), b={...row("set-b"),exercise:"Fly"}, c={...row("set-c"),session:"Legs"};
+  const opts={collectionName:"sleep",model:createSyncModel({normalizeRows:normalizeSleepRows,validate:validateSleep,keyPrefix:"ironlog.sleep.cloud.v1"})};
+  const sleeping=browser(server,[],owner,new Map(),opts);
+  await sleeping.sync.start();await sleep();
+  const entry=validateSleep({date:"2026-12-29",bedtime:"23:00",wakeTime:"07:30",quality:4,notes:""});
+  sleeping.sync.commit([entry]);await sleep();
   await phone.sync.start();await pc.sync.start();await sleep();
   phone.sync.commit([a,b,c]);await sleep();assert.equal(pc.rows.length,3);
   pc.sync.commit(removeWorkout(pc.rows,sessionKey(a)));await sleep();
   assert.deepEqual(phone.rows.map(r=>r.id),["set-c"]);
   assert.deepEqual(pc.rows.map(r=>r.id),["set-c"]);
+  assert.deepEqual(sleeping.rows,[entry]);
   assert.equal(phone.status.kind,"synced");
 });
