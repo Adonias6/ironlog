@@ -34,3 +34,15 @@ test("seven day trend excludes missing dates, handles year boundaries",()=>{
  assert.equal(dateOffset("2024-03-01",-1),"2024-02-29");
  assert.equal(formatSleepDuration(465),"7h 45m");
 });
+test("morning headache counts only answered waking dates in the week",()=>{
+ const yes={headache:true,severity:10};
+ const logs=[row(),row("2026-12-28",yes),row("2026-12-27",{headache:false,severity:6}),row("2026-12-22",yes)];
+ const saved=deserializeSleep(serializeSleep(logs));
+ assert.equal(saved[0].headache,undefined);
+ assert.equal(saved[1].severity,10);
+ assert.equal(saved[2].severity,undefined);
+ const t=sleepTrend(saved,"2026-12-29");
+ assert.equal(t.answeredCount,2);
+ assert.equal(t.headacheCount,1);
+ for(const severity of [undefined,0,11,1.5]) assert.throws(()=>validateSleep(row(undefined,{headache:true,severity})));
+});

@@ -60,6 +60,22 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         page.get_by_role('button',name='Save sleep').click()
         assert page.locator('.sleep-record').count()==1
         assert page.locator('.sleep-avg').inner_text()=='7h 45m'
+        assert '0 answered' in page.locator('.headache-frequency').inner_text()
+        page.get_by_role('button',name=f'Edit sleep {date_value}').click()
+        page.locator('[name=headache]').select_option('yes')
+        check_width(page,'headache severity')
+        page.locator('[name=severity]').select_option('7')
+        page.locator('.sleep-submit').click()
+        page.reload()
+        assert '7/10' in page.locator('.sleep-record').inner_text()
+        assert '1/1' in page.locator('.headache-frequency').inner_text()
+        nav(page,'data')
+        with page.expect_download() as dl:
+            page.locator('#xlsx-export').click()
+        with open(dl.value.path(),'rb') as stream:
+            book=load_workbook(stream)
+            assert tuple(book['Raw Sleep'].values)[1][5:7]==('Yes',7)
+        nav(page,'sleep')
         assert page.locator('.sleep-record img').count()==0
         nav(page,'dashboard');check_width(page,'progression dashboard '+str(w))
         assert page.locator('.lift-preview').count()==2
