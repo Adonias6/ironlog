@@ -19,7 +19,7 @@ import {
   sessionKey,
   removeWorkout,
 } from "./model.js?v=1.4.1";
-import { buildWorkbook, readWorkbook } from "./xlsx.js";
+import { buildWorkbook, readWorkbook } from "./xlsx.js?v=1.5.0";
 import {
   newDraft,
   newExercise,
@@ -33,10 +33,10 @@ import {
 } from "./draft.js";
 import { CloudSync } from "./cloud.js?v=1.3.0";
 import { createSyncModel } from "./sync-model.js?v=1.3.0";
-import { SLEEP_STORAGE_KEY, normalizeSleepRows, validateSleep, serializeSleep, deserializeSleep, upsertSleep, deleteSleep } from "./sleep-model.js";
-import { mountSleepTracker } from "./sleep-ui.js";
+import { SLEEP_STORAGE_KEY, normalizeSleepRows, validateSleep, serializeSleep, deserializeSleep, upsertSleep, deleteSleep } from "./sleep-model.js?v=1.5.0";
+import { mountSleepTracker } from "./sleep-ui.js?v=1.5.0";
 import { exerciseProgress, recoveryOverview, matchSleepToTraining } from "./dashboard-model.js";
-import { formatSleepDuration } from "./sleep-model.js";
+import { formatSleepDuration } from "./sleep-model.js?v=1.5.0";
 const $ = (id) => document.getElementById(id);
 const fmt = (n) =>
   new Intl.NumberFormat("en-DK", { maximumFractionDigits: 2 }).format(n);
@@ -930,7 +930,7 @@ function download(data, type, filename) {
 }
 $("xlsx-export").onclick = () => {
   download(
-    buildWorkbook(sortRows(rows)),
+    buildWorkbook(sortRows(rows), sleepRows),
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     `ironlog-raw-${dayISO()}.xlsx`,
   );

@@ -97,12 +97,17 @@ function sheet(rows) {
     .join("");
   return `${xmlHead}<worksheet xmlns="${ns}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="40" customWidth="1"/><col min="2" max="2" width="15" customWidth="1"/><col min="3" max="4" width="25" customWidth="1"/><col min="5" max="8" width="13" customWidth="1"/><col min="9" max="9" width="50" customWidth="1"/></cols><sheetData>${body}</sheetData><autoFilter ref="A1:${col(rows[0].length - 1)}${Math.max(1, rows.length)}"/></worksheet>`;
 }
-export function buildWorkbook(rows) {
+export function buildWorkbook(rows, sleepRows = []) {
   return zip({
-    "[Content_Types].xml": `${xmlHead}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
+    "[Content_Types].xml": `${xmlHead}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
     "_rels/.rels": `${xmlHead}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
-    "xl/workbook.xml": `${xmlHead}<workbook xmlns="${ns}" xmlns:r="${rel}"><sheets><sheet name="Raw Sets" sheetId="1" r:id="rId1"/></sheets></workbook>`,
-    "xl/_rels/workbook.xml.rels": `${xmlHead}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+    "xl/workbook.xml": `${xmlHead}<workbook xmlns="${ns}" xmlns:r="${rel}"><sheets><sheet name="Raw Sets" sheetId="1" r:id="rId1"/><sheet name="Raw Sleep" sheetId="2" r:id="rId2"/></sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": `${xmlHead}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${rel}/worksheet" Target="worksheets/sheet2.xml"/></Relationships>`,
+    "xl/worksheets/sheet2.xml": sheet([
+      ["date","bedtime","wakeTime","durationMinutes","quality","headache","severity","notes"],
+      ...sleepRows.map(r => [r.date,r.bedtime,r.wakeTime,r.durationMinutes,r.quality,
+        r.headache == null ? "" : r.headache ? "Yes" : "No",r.severity ?? "",r.notes]),
+    ]),
     "xl/worksheets/sheet1.xml": sheet([
       FIELDS,
       ...rows.map((r) => FIELDS.map((f) => r[f])),
