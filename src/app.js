@@ -1,3 +1,4 @@
+import {startTemplate, cancelTemplate, templateChanged, clearTemplateReturn} from "./template-session.js";
 import {
   defaults,
   dayISO,
@@ -509,8 +510,7 @@ function openTemplate(edit){
     else {
       if(!draftOK) throw new Error("Existing draft cannot be read. It has been kept.");
       if((draftHasInput(draft)||draft.session.trim()) && !confirm("Replace your unfinished draft with this template?")) return;
-      writeDraft(localStorage,next);
-      draft=next;
+      draft=startTemplate(localStorage,draft,next);
       clearTemplateOption();
     }
     renderWorkout();
@@ -519,6 +519,16 @@ function openTemplate(edit){
 }
 $("start-template").onclick=()=>openTemplate(false);
 $("edit-template").onclick=()=>openTemplate(true);
+$("cancel-template").onclick=()=>{
+  if(editing || !draft.fromTemplate) return;
+  if(templateChanged(localStorage,draft) && !confirm("Discard changes made to this template workout and return to your previous draft?")) return;
+  try {
+    draft=cancelTemplate(localStorage);
+    clearTemplateOption();
+    renderWorkout();
+    notify("Template canceled. Previous draft restored.");
+  } catch(e){notify("Could not restore the previous draft: "+e.message,true);}
+};
 function currentDraft() {
   return editing ? editing.draft : draft;
 }
@@ -772,6 +782,7 @@ function renderWorkout() {
     ? "Update set"
     : "Finish & save workout";
   $("cancel-edit").hidden = !editing;
+  $("template-active").hidden = !!editing || !d.fromTemplate;
   $("add-exercise").hidden = !!editing?.row;
   $("templates").hidden=!!editing || !templates.length;
   $("template-option").hidden=!!editing;
@@ -787,7 +798,7 @@ function renderWorkout() {
     $("submit-log").textContent="Save template";
     $("log-help").textContent="Rename or adjust your template. Your workout draft and history stay unchanged.";
   } else if(!editing && d.fromTemplate){
-    $("log-help").textContent="Review the prefilled sets and remove any you skipped before finishing.";
+    $("log-help").textContent="Review the prefilled sets before finishing, or cancel the template above.";
   }
   if (!editing) saveDraft();
 }
@@ -867,6 +878,7 @@ $("log-form").onsubmit = (e) => {
     if(item) checkedTemplates(item);
     if(!wasEdit && d.fromTemplate && !confirm(`Save all ${additions.length} listed sets as completed on ${d.date}? Remove skipped sets first.`)) return;
     commit(mergeRows(latest, additions));
+    if(!wasEdit && d.fromTemplate) clearTemplateReturn(localStorage);
     let templateError="";
     if(item){
       try {saveTemplate(item);} catch(e){templateError=e.message;}

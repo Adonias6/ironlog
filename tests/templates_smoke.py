@@ -20,10 +20,11 @@ with sync_playwright() as pw:
         p.on('pageerror',lambda e:errors.append(str(e)))
         dialogs=[]
         accept_save=False
+        accept_replace=False
         def answer(d):
             dialogs.append(d.message)
             if d.type=='prompt': d.accept('History copy')
-            elif accept_save and 'completed' in d.message: d.accept()
+            elif (accept_save and 'completed' in d.message) or (accept_replace and 'Replace' in d.message): d.accept()
             else: d.dismiss()
         p.on('dialog',answer)
         p.goto(url+'#log')
@@ -50,7 +51,26 @@ with sync_playwright() as pw:
         q('.weight').first.fill('40')
         q('#submit-log').click()
         assert q('.exercise-name').input_value()==''
+        q('#template-choice').select_option(label='Edited')
+        # Cancel a mistaken selection, restoring an existing draft even after reload.
+        q('#session').fill('Unfinished')
+        q('.exercise-name').fill('Row')
+        q('.weight').fill('25')
+        q('.reps').fill('9')
+        accept_replace=True
         q('#start-template').click()
+        accept_replace=False
+        p.reload()
+        assert q('#cancel-template').is_visible()
+        q('#cancel-template').click()
+        assert q('#session').input_value()=='Unfinished'
+        assert q('.exercise-name').input_value()=='Row'
+        assert q('.weight').input_value()=='25'
+        assert q('#cancel-template').is_hidden()
+        q('#template-choice').select_option(label='Edited')
+        accept_replace=True
+        q('#start-template').click()
+        accept_replace=False
         p.reload()
         assert q('#session').input_value()=='Edited'
         assert q('#date').input_value()==date.today().isoformat()
